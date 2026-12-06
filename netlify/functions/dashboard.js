@@ -2,7 +2,6 @@ const { GoogleSpreadsheet } = require('google-spreadsheet');
 const { JWT } = require('google-auth-library');
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
-const DATE_COLUMNS = ['Tanggal Kiriman', 'Date Shipment', 'Tanggal Jadwal Kirim'];
 
 function json(statusCode, body) {
   return { statusCode, headers: JSON_HEADERS, body: JSON.stringify(body) };
@@ -73,9 +72,9 @@ function categorizeStatus(status) {
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'GET') return json(405, { status: 'error', message: 'Metode request tidak didukung.' });
-  const requestedDate = event.queryStringParameters?.date || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
-  const requestedDateTime = new Date(`${requestedDate}T00:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) || Number.isNaN(requestedDateTime.getTime()) || requestedDateTime.toISOString().slice(0, 10) !== requestedDate) {
+  const requestedDate = String(event.queryStringParameters?.date || '').trim();
+  const requestedDateTime = requestedDate ? new Date(`${requestedDate}T00:00:00Z`) : null;
+  if (requestedDate && (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) || Number.isNaN(requestedDateTime.getTime()) || requestedDateTime.toISOString().slice(0, 10) !== requestedDate)) {
     return json(400, { status: 'error', message: 'Parameter tanggal harus berformat YYYY-MM-DD.' });
   }
   const { GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SPREADSHEET_ID } = process.env;
@@ -115,9 +114,11 @@ exports.handler = async (event) => {
       const name = String(rowValue(row, 'Nama Driver')).trim();
       const doNumber = String(rowValue(row, 'Nomor DO')).trim();
       if (!name || !doNumber) continue;
-      const availableDates = DATE_COLUMNS.map((column) => parseSheetDate(rowValue(row, column))).filter(Boolean);
-      if (!availableDates.includes(requestedDate)) continue;
-      const deliveryDate = requestedDate;
+      // Match the GAS behavior: no date filter unless an explicit date is requested.
+      // GAS applies date filtering against SO Document Date.
+      if (requestedDate && parseSheetDate(rowValue(row, 'SO Document Date')) !== requestedDate) continue;
+      const rawDeliveryDate = rowValue(row, 'Tanggal Kiriman') || rowValue(row, 'Date Shipment');
+      const deliveryDate = parseSheetDate(rawDeliveryDate) || String(rawDeliveryDate).trim();
       const driverKey = normalized(name);
       if (!driverMap.has(driverKey)) driverMap.set(driverKey, createDriver(name));
       const driver = driverMap.get(driverKey);

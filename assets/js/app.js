@@ -18,12 +18,6 @@ const elements = {
   deliveryRows: document.getElementById('deliveryRows'), mapNote: document.getElementById('mapNote'),
 };
 
-function todayISO() {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
-  const part = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return `${part.year}-${part.month}-${part.day}`;
-}
-
 function escapeHTML(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }
@@ -58,7 +52,7 @@ async function loadDashboard() {
   elements.grid.hidden = true;
   elements.notice.hidden = true;
   try {
-    const response = await fetch(`${API_URL}?date=${encodeURIComponent(todayISO())}`, { headers: { Accept: 'application/json' } });
+    const response = await fetch(API_URL, { headers: { Accept: 'application/json' } });
     const result = await response.json();
     if (!response.ok || result.status !== 'success' || !Array.isArray(result.data)) throw new Error(result.message || 'Respons API tidak valid.');
     state.drivers = result.data;
@@ -91,7 +85,10 @@ function openDetails(index) {
   elements.dialogSummary.textContent = `${driver.total} kiriman · ${moneyFormat.format(Number(driver.totalSetoran) || 0)} total setoran`;
   elements.deliveryRows.innerHTML = (driver.deliveryList || []).map((delivery) => {
     const meta = statusMeta[delivery.category] || statusMeta.sedangDikirim;
-    return `<tr><td>${escapeHTML(delivery.do)}</td><td title="${escapeHTML(delivery.customer)}">${escapeHTML(delivery.customer || '—')}</td><td><span class="status-pill ${meta.className}">${escapeHTML(delivery.status || meta.label)}</span></td><td>${escapeHTML(delivery.date ? displayDateShort.format(new Date(`${delivery.date}T00:00:00Z`)) : '—')}</td></tr>`;
+    const dateText = String(delivery.date || '').trim();
+    const parsedDate = dateText ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateText) ? `${dateText}T00:00:00Z` : dateText) : null;
+    const formattedDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? displayDateShort.format(parsedDate) : dateText || '—';
+    return `<tr><td>${escapeHTML(delivery.do)}</td><td title="${escapeHTML(delivery.customer)}">${escapeHTML(delivery.customer || '—')}</td><td><span class="status-pill ${meta.className}">${escapeHTML(delivery.status || meta.label)}</span></td><td>${escapeHTML(formattedDate)}</td></tr>`;
   }).join('') || '<tr><td colspan="4">Tidak ada detail kiriman.</td></tr>';
   elements.dialog.showModal();
   requestAnimationFrame(() => renderMap(driver));
