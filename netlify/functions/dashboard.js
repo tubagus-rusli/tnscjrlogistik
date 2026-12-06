@@ -51,6 +51,14 @@ function rowValue(row, key) {
   return value == null ? '' : value;
 }
 
+function normalizePrivateKey(value) {
+  let key = String(value ?? '').trim();
+  if (key.startsWith('"') && key.endsWith('"')) {
+    try { key = JSON.parse(key); } catch { /* Keep the original value for format validation below. */ }
+  }
+  return String(key).replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim();
+}
+
 function createDriver(name) {
   return { name, total: 0, sedangDikirim: 0, terkirim: 0, batalSebagian: 0, batalTotal: 0, deliveries: [], _seen: new Set() };
 }
@@ -70,10 +78,22 @@ exports.handler = async (event) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) || Number.isNaN(requestedDateTime.getTime()) || requestedDateTime.toISOString().slice(0, 10) !== requestedDate) {
     return json(400, { status: 'error', message: 'Parameter tanggal harus berformat YYYY-MM-DD.' });
   }
-  const { GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SPREADSHEET_ID } = process.env;
+  const { GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_SPREADSHEET_ID } = process.env;
+  let serviceAccountEmail = GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  let serviceAccountKey = GOOGLE_PRIVATE_KEY;
+  if (GOOGLE_SERVICE_ACCOUNT_JSON) {
+    try {
+      const serviceAccount = JSON.parse(GOOGLE_SERVICE_ACCOUNT_JSON);
+      serviceAccountEmail = serviceAccount.client_email;
+      serviceAccountKey = serviceAccount.private_key;
+    } catch {
+      return json(500, { status: 'error', message: 'GOOGLE_SERVICE_ACCOUNT_JSON bukan JSON service account yang valid.' });
+    }
+  }
+  serviceAccountKey = normalizePrivateKey(serviceAccountKey);
   const missingVariables = [
-    ['GOOGLE_SERVICE_ACCOUNT_EMAIL', GOOGLE_SERVICE_ACCOUNT_EMAIL],
-    ['GOOGLE_PRIVATE_KEY', GOOGLE_PRIVATE_KEY],
+    [GOOGLE_SERVICE_ACCOUNT_JSON ? 'client_email di GOOGLE_SERVICE_ACCOUNT_JSON' : 'GOOGLE_SERVICE_ACCOUNT_EMAIL', serviceAccountEmail],
+    [GOOGLE_SERVICE_ACCOUNT_JSON ? 'private_key di GOOGLE_SERVICE_ACCOUNT_JSON' : 'GOOGLE_PRIVATE_KEY', serviceAccountKey],
     ['GOOGLE_SPREADSHEET_ID', GOOGLE_SPREADSHEET_ID],
   ].filter(([, value]) => !value).map(([name]) => name);
   if (missingVariables.length) {
@@ -83,11 +103,14 @@ exports.handler = async (event) => {
       missingEnvironmentVariables: missingVariables,
     });
   }
+  if (!serviceAccountKey.startsWith('-----BEGIN PRIVATE KEY-----') || !serviceAccountKey.trimEnd().endsWith('-----END PRIVATE KEY-----')) {
+    return json(500, { status: 'error', message: 'Private key tidak berformat PEM. Gunakan nilai private_key dari JSON service account Google.' });
+  }
 
   try {
     const auth = new JWT({
-      email: GOOGLE_SERVICE_ACCOUNT_EMAIL,
-      key: GOOGLE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      email: serviceAccountEmail,
+      key: serviceAccountKey,
       scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
     });
     const spreadsheet = new GoogleSpreadsheet(GOOGLE_SPREADSHEET_ID, auth);
@@ -158,7 +181,12 @@ exports.handler = async (event) => {
     }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'id'));
     return json(200, { status: 'success', date: requestedDate, data });
   } catch (error) {
-    console.error('Dashboard function failed:', error);
+    const googleError = error?.response?.data;
+    console.error('Dashboard function failed:', {
+      httpStatus: error?.response?.status || null,
+      code: googleError?.error || error?.code || 'unknown',
+      description: googleError?.error_description || error?.message || 'No error description',
+    });
     return json(500, { status: 'error', message: 'Data dashboard gagal dimuat. Periksa akses spreadsheet dan konfigurasi service account.' });
   }
 };
