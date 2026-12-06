@@ -1,0 +1,10 @@
+node_modules/
+.netlify/
+.env
+.env.*
+!.env.example
+*service-account*.json
+admin-logistik-*.json
+credentials*.json
+npm-debug.log*
+README.md

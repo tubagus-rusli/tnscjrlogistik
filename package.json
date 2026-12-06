@@ -1,8 +1,13 @@
 {
-  "name": "delivery-dashboard",
+  "name": "tns-cianjur-delivery-monitoring",
   "version": "1.0.0",
+  "private": true,
+  "description": "Delivery Orders Monitoring TNS Cianjur on Netlify",
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
-    "google-spreadsheet": "^4.1.1",
-    "google-auth-library": "^9.6.3"
+    "google-auth-library": "^9.6.3",
+    "google-spreadsheet": "^4.1.1"
   }
 }
