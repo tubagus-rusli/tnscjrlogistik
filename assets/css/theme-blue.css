@@ -1,0 +1,32 @@
+:root {
+  --green: #2563eb;
+  --green-dark: #1d4ed8;
+  --shadow: 0 8px 28px rgba(37, 99, 235, .07);
+}
+
+body {
+  background: radial-gradient(ellipse at 12% 0%, #e8efff 0, transparent 36%), #f4f7fb;
+}
+
+.brand-mark {
+  box-shadow: 0 7px 15px rgba(37, 99, 235, .2);
+}
+
+.button-secondary,
+.total-value,
+.empty-icon {
+  background: #edf3ff;
+}
+
+.spinner {
+  border-color: #dce6fa;
+  border-top-color: var(--green);
+}
+
+.detail-button {
+  border-color: #dce6fa;
+}
+
+.detail-button:hover {
+  background: #edf3ff;
+}
