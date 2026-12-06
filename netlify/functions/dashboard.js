@@ -59,6 +59,13 @@ function normalizePrivateKey(value) {
   return String(key).replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim();
 }
 
+function parseServiceAccountJson(value) {
+  let parsed = JSON.parse(String(value).trim().replace(/^\uFEFF/, ''));
+  if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Expected a service account object');
+  return parsed;
+}
+
 function createDriver(name) {
   return { name, total: 0, sedangDikirim: 0, terkirim: 0, batalSebagian: 0, batalTotal: 0, deliveries: [], _seen: new Set() };
 }
@@ -82,12 +89,22 @@ exports.handler = async (event) => {
   let serviceAccountEmail = GOOGLE_SERVICE_ACCOUNT_EMAIL;
   let serviceAccountKey = GOOGLE_PRIVATE_KEY;
   if (GOOGLE_SERVICE_ACCOUNT_JSON) {
+    let serviceAccount;
     try {
-      const serviceAccount = JSON.parse(GOOGLE_SERVICE_ACCOUNT_JSON);
-      serviceAccountEmail = serviceAccount.client_email;
-      serviceAccountKey = serviceAccount.private_key;
+      serviceAccount = parseServiceAccountJson(GOOGLE_SERVICE_ACCOUNT_JSON);
     } catch {
-      return json(500, { status: 'error', message: 'GOOGLE_SERVICE_ACCOUNT_JSON bukan JSON service account yang valid.' });
+      return json(500, {
+        status: 'error',
+        message: 'GOOGLE_SERVICE_ACCOUNT_JSON harus berisi seluruh objek JSON service account dari Google Cloud, bukan hanya private key.',
+      });
+    }
+    serviceAccountEmail = serviceAccount.client_email;
+    serviceAccountKey = serviceAccount.private_key;
+    if (!serviceAccountEmail || !serviceAccountKey) {
+      return json(500, {
+        status: 'error',
+        message: 'JSON harus memiliki field client_email dan private_key. Gunakan file JSON service account lengkap dari Google Cloud.',
+      });
     }
   }
   serviceAccountKey = normalizePrivateKey(serviceAccountKey);
