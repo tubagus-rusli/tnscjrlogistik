@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "admin-logistik",
+  "private_key_id": "3c147b83fa3ee07ea712c4642e3f3b68d68932d5",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQDDRedhg1ErObCx\nQRxL7PZlc6KrmQDD25hoE1Ga1V04Pt4ZI4EJ765zYuCcUXhhkSCCkVCLiDp+s1hh\nMi016qOF3upjA8Kic6gbthHTJjJIeUX43d9wkTNGy/ljiAXuwckG2VdlzAF1RYUc\n/XMJg4wifOXc3S6EJkFw0zVh22/2N+KUU0etVe8YI+MeDlmfTdqflYaEfq3OifrT\nEICCM5pPiCEO6K3Wm/cMcsIG10a4rJBGYcds0iARTyqGOSaLaRRyvlPMhHhblfgE\nYoq2Wizu/ITyrl0g8VsKKnzzcen6U4EdXC3k/VnQAdYNxH+U/haaMh4lBWYvG5u/\nxvKnxMoJAgMBAAECggEAISi37YxfxmwNt8/TZwY2YgxkkWiSI3Ag/X1YVGdKZOBy\nFQk9IouPj1r5Qron68N55ooYCBWqPzUjux+K41a0jWlI2mb7UFw87fW5KaaZD8r+\nKZA9ns8dSrac4vyoaz5/bTkPeQMPNVOIkt9r/y/WJk4Yt2xct4aKgsbuz+70IHZY\n1ome32SkjQfF5C5yi+M7lURXh0eBY7KlWPer2Hv4OFOvzX4eZagtS1EYktQ7GF38\n+MfijkU2aIBtjMFx7FwDUHJNWg8nRm3Hv/Ag8h9W8vYdQkoJT6Vcdy/oY1XrSf3I\nPzcJ+DUwj8m2xLdppltqFH82WY/Fan3ZWaQjTYk9HQKBgQD/qhkIVV8CGg0zQmDq\nzBMYGdZzcWqyhdHwPOGEo/gyCpjCy9Ec5oORFGjhh13gLPNE0pxMQM/GCn2Y+cO+\nhKv+4VEmgz5tGSKHIHBZs5eyO6R5xurF+8JgQ49Gs374NUUlV62mGEyyXXt0aSy7\nAcpwOwzWsPXSebFoLzAfyHrGNQKBgQDDh4PJL5fUpSZTSwv6TIyZ5fdG11BxPcHG\nyvP9bzumXzIWOnHOPF4N0dgE+MDJsb2rSkDgJdr3MWhX++Yrylses44iT53gBcuU\nmSofD/IT3joJSXF3NlQiJqGppCOspu/oa9oyxeUFZOOXGVBojJNFZBoV8BTSggNi\nn9izg7SfBQKBgE01wXmSzq6Dz5i7YymFl/6fTvRuPBrN7yjuOe0k17/FE31AsFZa\nB0G5ODNj/iXFbXJLaIheymC0qlmYlFTlHExNH4TR/fhUrujAEy4D3rwk5vcf66b+\n8STBQnPHoYC0Fb3BTN/sVr1HHhF58dhIIiriqm3r41E9Dya3mYD/upRBAoGAPHds\n9suEDZug9YMwyg/gLzuhs8OkOdDaWwqqV4aNkM7Bo4Qha6DZiTaKskbm/7i6qf0F\ngQvT4jviQ8s/i+1BLoZifxPWA9Bm+6Y+E2sP9rrzgam3sCEZ9ZGyzs5Wxe6+JEcu\nLCNsxrVDeJe4eQx4Aq6JLp2XIt5YA6jhD+q78a0CgYACsa/Yc4J6gC8amC1GP9DK\nPXToD8XZxg8uyG7tHfdDd5UAnHr3ZIzvIsuQ+gUs7zREspGX3uUIsgnGZ6y0hUO2\nw209qJelHz2498vCd3BjXYGliP2jI/h//oCYz9XXVIuOY3AL+kqoowUXcoEwq7pT\nNgRVuQq5cojqj2kuuIsIBA==\n-----END PRIVATE KEY-----\n",
+  "client_email": "admin-logistik@admin-logistik.iam.gserviceaccount.com",
+  "client_id": "106642137240910253775",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/admin-logistik%40admin-logistik.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}

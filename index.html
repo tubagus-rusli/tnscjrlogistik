@@ -1,1 +1,330 @@
-<p>Hellow World</p>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Delivery - Portal</title>
+    <style>
+        /* === CSS STYLING === */
+        :root {
+            --primary-color: #28a745; /* Warna hijau untuk saldo positif */
+            --danger-color: #dc3545;  /* Warna merah untuk saldo minus */
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-main: #333333;
+            --text-muted: #777777;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .app-container {
+            width: 100%;
+            max-width: 480px; /* Lebar maksimal seperti di HP */
+            background-color: var(--card-bg);
+            box-shadow: 0 0 20px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            position: relative;
+        }
+
+        /* Header */
+        .header {
+            display: flex;
+            align-items: center;
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .header h1 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-left: 15px;
+        }
+
+        .icon-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 5px;
+        }
+
+        /* Konten Utama */
+        .main-content {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        /* Kartu Saldo */
+        .saldo-card {
+            background-color: #e8f5e9; /* Hijau muda */
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 25px;
+            position: relative;
+        }
+
+        .saldo-title {
+            font-size: 14px;
+            color: #2e7d32;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+
+        .saldo-amount {
+            font-size: 28px;
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+
+        .saldo-amount.minus {
+            color: var(--danger-color); /* Teks jadi merah jika minus */
+        }
+
+        .saldo-subtitle {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
+
+        /* Daftar Menu */
+        .menu-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .menu-item {
+            display: flex;
+            align-items: center;
+            background-color: #fff;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 15px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .menu-item:hover {
+            background-color: #f9f9f9;
+        }
+
+        .menu-icon {
+            width: 40px;
+            height: 40px;
+            background-color: #f0f0f0;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-right: 15px;
+            font-size: 20px;
+        }
+
+        .menu-details {
+            flex: 1;
+        }
+
+        .menu-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+
+        .menu-desc {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .chevron {
+            color: #ccc;
+            font-size: 20px;
+        }
+
+        /* Bottom Navigation */
+        .bottom-nav {
+            display: flex;
+            justify-content: space-around;
+            border-top: 1px solid #eee;
+            padding: 10px 0;
+            background-color: var(--card-bg);
+        }
+
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 12px;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .nav-item.active {
+            color: #e67e22; /* Warna orange untuk tab aktif */
+        }
+
+        .nav-icon {
+            font-size: 20px;
+            margin-bottom: 3px;
+        }
+
+        /* Loading State */
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: var(--text-muted);
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- Header -->
+        <div class="header">
+            <button class="icon-btn">☰</button>
+            <h1>Daily Delivery</h1>
+        </div>
+
+        <!-- Area Konten -->
+        <div class="main-content">
+            <div id="loading" class="loading">Memuat data...</div>
+
+            <!-- Kartu Saldo (Akan diisi via JS) -->
+            <div class="saldo-card" id="saldoCard" style="display: none;">
+                <div class="saldo-title">Saldo Retribusi</div>
+                <div class="saldo-amount" id="saldoAmount">Rp 0</div>
+                <div class="saldo-subtitle" id="saldoUser">Informasi user</div>
+            </div>
+
+            <!-- Daftar Menu -->
+            <div class="menu-list">
+                <div class="menu-item">
+                    <div class="menu-icon">🚚</div>
+                    <div class="menu-details">
+                        <div class="menu-title">Kiriman</div>
+                        <div class="menu-desc">Lihat List & Map Kiriman Anda</div>
+                    </div>
+                    <div class="chevron">›</div>
+                </div>
+
+                <div class="menu-item">
+                    <div class="menu-icon">💵</div>
+                    <div class="menu-details">
+                        <div class="menu-title">Biaya Perjalanan</div>
+                        <div class="menu-desc">Input Biaya Operasional & Kuli Bongkar</div>
+                    </div>
+                    <div class="chevron">›</div>
+                </div>
+
+                <div class="menu-item">
+                    <div class="menu-icon">💰</div>
+                    <div class="menu-details">
+                        <div class="menu-title">Setoran</div>
+                        <div class="menu-desc">Input & Total Setoran Hari ini</div>
+                    </div>
+                    <div class="chevron">›</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Navigation -->
+        <div class="bottom-nav">
+            <div class="nav-item">
+                <div class="nav-icon">📋</div>
+                <div>Kiriman</div>
+            </div>
+            <div class="nav-item active">
+                <div class="nav-icon">🏠</div>
+                <div>Menu</div>
+            </div>
+            <div class="nav-item">
+                <div class="nav-icon">💳</div>
+                <div>Total Setoran</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- === JAVASCRIPT LOGIC === -->
+    <script>
+        // URL Netlify Function kita
+        const API_URL = '/.netlify/functions/portal';
+        
+        // Simulasi User yang sedang login (Ganti dengan sistem auth jika ada)
+        const CURRENT_USER_EMAIL = 'ilhamaonilah1996@gmail.com'; 
+        const CURRENT_USER_NAME = 'Ilham Aonilah';
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const loadingEl = document.getElementById('loading');
+            const saldoCard = document.getElementById('saldoCard');
+            const saldoAmount = document.getElementById('saldoAmount');
+            const saldoUser = document.getElementById('saldoUser');
+
+            loadingEl.style.display = 'block';
+
+            try {
+                // 1. Panggil API Netlify Function
+                const response = await fetch(API_URL);
+                const result = await response.json();
+
+                if (result.status === 'success') {
+                    // 2. Cari data saldo milik user ini
+                    // Catatan: Di API Anda belum ada logika untuk mencari saldo per user, 
+                    // jadi kita asumsikan API mengembalikan data saldo retribusi di object tertentu.
+                    // Jika API Anda mengembalikan array data driver, kita cari yang cocok.
+                    
+                    // --- UNTUK SEMENTARA KITA HARDCODE DULU AGAR TAMPILAN JALAN ---
+                    // Ganti logika ini setelah API Anda siap mengirim data saldo.
+                    let sisaSaldo = -77000; // Contoh data minus
+                    
+                    /* 
+                    // LOGIKA ASLI JIKA API SUDAH MENYEDIAKAN DATA SALDO:
+                    const userData = result.data.find(d => d.name.toLowerCase() === CURRENT_USER_NAME.toLowerCase());
+                    let sisaSaldo = userData ? userData.sisaSaldo : 0; 
+                    */
+
+                    // 3. Tampilkan ke HTML
+                    saldoUser.textContent = `${CURRENT_USER_NAME} · Informasi saja`;
+                    
+                    // Format Rupiah
+                    const formattedSaldo = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(sisaSaldo);
+                    
+                    saldoAmount.textContent = formattedSaldo;
+                    
+                    // Ubah warna jika minus
+                    if (sisaSaldo < 0) {
+                        saldoAmount.classList.add('minus');
+                    } else {
+                        saldoAmount.classList.remove('minus');
+                    }
+
+                    saldoCard.style.display = 'block';
+                } else {
+                    console.error("Gagal load data:", result.message);
+                    loadingEl.textContent = "Gagal memuat data.";
+                }
+
+            } catch (error) {
+                console.error("Error Fetch API:", error);
+                loadingEl.textContent = "Koneksi ke server gagal.";
+            } finally {
+                loadingEl.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
