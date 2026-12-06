@@ -59,13 +59,6 @@ function normalizePrivateKey(value) {
   return String(key).replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim();
 }
 
-function parseServiceAccountJson(value) {
-  let parsed = JSON.parse(String(value).trim().replace(/^\uFEFF/, ''));
-  if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Expected a service account object');
-  return parsed;
-}
-
 function createDriver(name) {
   return { name, total: 0, sedangDikirim: 0, terkirim: 0, batalSebagian: 0, batalTotal: 0, deliveries: [], _seen: new Set() };
 }
@@ -85,32 +78,12 @@ exports.handler = async (event) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) || Number.isNaN(requestedDateTime.getTime()) || requestedDateTime.toISOString().slice(0, 10) !== requestedDate) {
     return json(400, { status: 'error', message: 'Parameter tanggal harus berformat YYYY-MM-DD.' });
   }
-  const { GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_SPREADSHEET_ID } = process.env;
-  let serviceAccountEmail = GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  let serviceAccountKey = GOOGLE_PRIVATE_KEY;
-  if (GOOGLE_SERVICE_ACCOUNT_JSON) {
-    let serviceAccount;
-    try {
-      serviceAccount = parseServiceAccountJson(GOOGLE_SERVICE_ACCOUNT_JSON);
-    } catch {
-      return json(500, {
-        status: 'error',
-        message: 'GOOGLE_SERVICE_ACCOUNT_JSON harus berisi seluruh objek JSON service account dari Google Cloud, bukan hanya private key.',
-      });
-    }
-    serviceAccountEmail = serviceAccount.client_email;
-    serviceAccountKey = serviceAccount.private_key;
-    if (!serviceAccountEmail || !serviceAccountKey) {
-      return json(500, {
-        status: 'error',
-        message: 'JSON harus memiliki field client_email dan private_key. Gunakan file JSON service account lengkap dari Google Cloud.',
-      });
-    }
-  }
-  serviceAccountKey = normalizePrivateKey(serviceAccountKey);
+  const { GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SPREADSHEET_ID } = process.env;
+  const serviceAccountEmail = GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  const serviceAccountKey = normalizePrivateKey(GOOGLE_PRIVATE_KEY);
   const missingVariables = [
-    [GOOGLE_SERVICE_ACCOUNT_JSON ? 'client_email di GOOGLE_SERVICE_ACCOUNT_JSON' : 'GOOGLE_SERVICE_ACCOUNT_EMAIL', serviceAccountEmail],
-    [GOOGLE_SERVICE_ACCOUNT_JSON ? 'private_key di GOOGLE_SERVICE_ACCOUNT_JSON' : 'GOOGLE_PRIVATE_KEY', serviceAccountKey],
+    ['GOOGLE_SERVICE_ACCOUNT_EMAIL', serviceAccountEmail],
+    ['GOOGLE_PRIVATE_KEY', serviceAccountKey],
     ['GOOGLE_SPREADSHEET_ID', GOOGLE_SPREADSHEET_ID],
   ].filter(([, value]) => !value).map(([name]) => name);
   if (missingVariables.length) {
