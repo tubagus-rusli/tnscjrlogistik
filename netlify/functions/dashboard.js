@@ -71,8 +71,17 @@ exports.handler = async (event) => {
     return json(400, { status: 'error', message: 'Parameter tanggal harus berformat YYYY-MM-DD.' });
   }
   const { GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SPREADSHEET_ID } = process.env;
-  if (!GOOGLE_SERVICE_ACCOUNT_EMAIL || !GOOGLE_PRIVATE_KEY || !GOOGLE_SPREADSHEET_ID) {
-    return json(500, { status: 'error', message: 'Konfigurasi Google Sheets belum lengkap di environment Netlify.' });
+  const missingVariables = [
+    ['GOOGLE_SERVICE_ACCOUNT_EMAIL', GOOGLE_SERVICE_ACCOUNT_EMAIL],
+    ['GOOGLE_PRIVATE_KEY', GOOGLE_PRIVATE_KEY],
+    ['GOOGLE_SPREADSHEET_ID', GOOGLE_SPREADSHEET_ID],
+  ].filter(([, value]) => !value).map(([name]) => name);
+  if (missingVariables.length) {
+    return json(500, {
+      status: 'error',
+      message: 'Konfigurasi Google Sheets belum lengkap di environment Netlify.',
+      missingEnvironmentVariables: missingVariables,
+    });
   }
 
   try {
