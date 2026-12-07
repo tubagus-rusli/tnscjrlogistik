@@ -165,7 +165,7 @@ function renderSheetRows() {
     if (sheetState.tab === 'expenses' && column === 'Form_ID') return `<td><button class="form-id-button" type="button" data-form-id="${escapeHTML(value)}">${escapeHTML(value || '—')}</button></td>`;
     return `<td>${escapeHTML(value)}</td>`;
   }).join('')}</tr>`).join('') || `<tr><td colspan="${config.columns.length}" class="table-empty">${sheetState.data.length ? 'Tidak ada data yang cocok.' : 'Tidak ada data pada sheet ini.'}</td></tr>`;
-  sheetRows.querySelectorAll('[data-form-id]').forEach((button) => button.addEventListener('click', () => openExpense(button.dataset.formId)));
+  sheetRows.querySelectorAll('[data-form-id]').forEach((button) => button.addEventListener('click', () => startExpensePreview(button.dataset.formId)));
   sheetRows.querySelectorAll('[data-edit-row]').forEach((button) => button.addEventListener('click', () => openDeliveryEditor(Number(button.dataset.editRow))));
 }
 
@@ -201,7 +201,7 @@ async function openSheet(tab) {
   }
 }
 
-function openExpense(formId) {
+function renderExpenseForm(formId) {
   const header = sheetState.data.find((row) => String(row.Form_ID ?? '').trim() === formId);
   if (!header) return;
   const bop = sheetState.bopHeaders.filter((row) => String(row.Form_ID ?? '').trim() === formId);
@@ -234,23 +234,51 @@ function openExpense(formId) {
   const totalBop = details.reduce((sum, item) => sum + (Number(item.Subtotal) || 0), 0);
   const totalKuli = kuliDetails.reduce((sum, item) => sum + (Number(item.Subtotal) || 0), 0);
   const total = totalBop + totalKuli;
-  const expenseTableRows = Array.from({ length: Math.max(11, expenseRows.length) }, (_, index) => {
-    const entry = expenseRows[index];
-    const item = entry?.item || {};
-    const amounts = ['parkir', 'tol', 'service', 'other'].map((category) => amountFor(item, category));
+  const expenseTableRows = Array.from({ length: 11 }, (_, index) => {
+    const entries = index === 10 ? expenseRows.slice(10) : expenseRows[index] ? [expenseRows[index]] : [];
+    const item = entries[0]?.item || {};
+    const amounts = ['parkir', 'tol', 'service', 'other'].map((category) => entries.reduce((sum, entry) => sum + amountFor(entry.item, category), 0));
+    const market = [...new Set(entries.map((entry) => entry.market).filter(Boolean))].join(', ');
+    const expenseNotes = entries.map((entry) => String(entry.item.Keterangan || '').trim()).filter(Boolean).join('; ');
     const product = productRows[index];
-    return `<tr><td class="cell-center">${index + 1}</td><td></td><td></td><td>${escapeHTML(entry?.market || '')}</td>${amounts.map((amount) => `<td class="cell-number">${amount ? rupiah(amount) : '-'}</td>`).join('')}<td>${escapeHTML(item.Keterangan || '')}</td><td class="product-name">${product ? escapeHTML(product.category) : ''}</td><td class="cell-number">${product?.qty ? rupiah(product.qty) : '-'}</td><td class="cell-number">-</td><td class="cell-number">${product?.rate ? rupiah(product.rate) : '-'}</td><td class="cell-number">${product?.subtotal ? rupiah(product.subtotal) : '-'}</td><td>${escapeHTML(product?.note || '')}</td></tr>`;
+    return `<tr><td class="cell-center">${index + 1}</td><td></td><td></td><td>${escapeHTML(market)}</td>${amounts.map((amount) => `<td class="cell-number">${amount ? rupiah(amount) : '-'}</td>`).join('')}<td>${escapeHTML(expenseNotes)}</td><td class="product-name">${product ? escapeHTML(product.category) : ''}</td><td class="cell-number">${product?.qty ? rupiah(product.qty) : '-'}</td><td class="cell-number">-</td><td class="cell-number">${product?.rate ? rupiah(product.rate) : '-'}</td><td class="cell-number">${product?.subtotal ? rupiah(product.subtotal) : '-'}</td><td>${escapeHTML(product?.note || '')}</td></tr>`;
   }).join('');
   const words = terbilangRupiah(total);
-  document.getElementById('expenseTitle').textContent = `Form Biaya · ${formId}`;
-  document.getElementById('expenseSummary').textContent = `${driver} · ${header['Plat No'] || '—'} · ${date}`;
-  document.getElementById('expensePrintContent').innerHTML = `<article class="print-form">
+  return `<article class="print-form">
     <header class="print-form-header"><img src="/assets/images/TNS.png" alt="TNS Tumbakmas Niagasakti"><h1>BIAYA PENGIRIMAN</h1><div><strong>Tanggal :</strong> ${escapeHTML(date)}</div></header>
     <section class="print-identity"><div><strong>Nama Supir :</strong> ${escapeHTML(driver)}</div><div><strong>Zona :</strong></div><div><strong>Area/Sub Area :</strong></div><div><strong>No. Polisi :</strong> ${escapeHTML(header['Plat No'] || '')}</div><div><strong>Form ID :</strong> ${escapeHTML(formId)}</div><div></div></section>
     <table class="expense-grid"><thead><tr><th rowspan="2">No</th><th rowspan="2">Nama Toko</th><th rowspan="2">No BP</th><th rowspan="2">Pasar / Blok</th><th colspan="2">Biaya Parking &amp; Toll</th><th rowspan="2">Biaya Service &amp;<br>Maintenance</th><th rowspan="2">LAIN-LAIN</th><th rowspan="2">Keterangan</th><th rowspan="2">Product Category</th><th rowspan="2">Jumlah CRT<br>Daftar Muat</th><th rowspan="2">Jumlah CRT<br>Claim</th><th rowspan="2">Rupiah CRT</th><th rowspan="2">Biaya KULI</th><th rowspan="2">Keterangan</th></tr><tr><th>PARKIR</th><th>TOL</th></tr></thead><tbody>${expenseTableRows}<tr class="subtotal-row"><td colspan="4">SUB TOTAL</td><td>${rupiah(details.reduce((sum, item) => sum + amountFor(item, 'parkir'), 0))}</td><td>${rupiah(details.reduce((sum, item) => sum + amountFor(item, 'tol'), 0))}</td><td>${rupiah(details.reduce((sum, item) => sum + amountFor(item, 'service'), 0))}</td><td>${rupiah(details.reduce((sum, item) => sum + amountFor(item, 'other'), 0))}</td><td></td><td>SUB TOTAL</td><td>${rupiah(productRows.reduce((sum, item) => sum + item.qty, 0))}</td><td>-</td><td></td><td>${rupiah(totalKuli)}</td><td></td></tr></tbody></table>
     <section class="print-signatures"><div class="signature-approvals"><div><strong>Diajukan Oleh</strong><b>DRIVER</b><span>(Nama Jelas, Paraf, Tgl)</span></div><div><strong>Telah di Verifikasi Sesuai BP Terkirim</strong><b>SUPERVISOR (T&amp;D / WH)</b><span>(Nama Jelas, Paraf, Tgl)</span></div></div><div class="signature-total"><div class="total-label">TOTAL</div><strong>Rp <span>${rupiah(total)}</span></strong><small>TERBILANG :</small><b>${escapeHTML(words)}</b></div></section>
   </article>`;
+}
+
+function startExpensePreview(formId) {
+  const forms = sheetState.data.filter((row) => String(row.Form_ID ?? '').trim());
+  const options = forms.map((row) => {
+    const id = String(row.Form_ID).trim();
+    const label = `${id} · ${row['Nama Driver'] || 'Driver'} · ${formatExpenseDate(row._formDate || row['Tanggal Form'])}`;
+    return `<option value="${escapeHTML(id)}">${escapeHTML(label)}</option>`;
+  }).join('');
+  const first = document.getElementById('expenseFormOne');
+  const second = document.getElementById('expenseFormTwo');
+  first.innerHTML = options;
+  second.innerHTML = options;
+  first.value = formId;
+  const selected = sheetState.data.find((row) => String(row.Form_ID ?? '').trim() === formId);
+  const next = sheetState.data.find((row) => String(row.Form_ID ?? '').trim() !== formId && normalizedName(row['Nama Driver']) === normalizedName(selected?.['Nama Driver']) && row._formDate === selected?._formDate)
+    || sheetState.data.find((row) => String(row.Form_ID ?? '').trim() !== formId);
+  second.value = next ? String(next.Form_ID).trim() : formId;
+  renderExpensePreview();
   expenseDialog.showModal();
+}
+
+function renderExpensePreview() {
+  const first = document.getElementById('expenseFormOne').value;
+  const second = document.getElementById('expenseFormTwo').value;
+  const firstForm = renderExpenseForm(first) || '';
+  const secondForm = renderExpenseForm(second) || '';
+  document.getElementById('expensePrintContent').innerHTML = `<div class="print-sheet-preview">${firstForm}${secondForm}</div>`;
+  document.getElementById('expenseSummary').textContent = `Form 1: ${first || '—'} · Form 2: ${second || '—'} · dicetak pada satu lembar A4 landscape.`;
 }
 
 function normalizedName(value) { return String(value ?? '').trim().toLocaleLowerCase('id-ID'); }
@@ -307,6 +335,8 @@ document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListe
 sheetSearch.addEventListener('input', renderSheetRows);
 document.getElementById('closeExpense').addEventListener('click', () => expenseDialog.close());
 document.getElementById('printExpense').addEventListener('click', () => window.print());
+document.getElementById('expenseFormOne').addEventListener('change', renderExpensePreview);
+document.getElementById('expenseFormTwo').addEventListener('change', renderExpensePreview);
 const editDeliveryDialog = document.getElementById('editDeliveryDialog');
 document.getElementById('closeEditDelivery').addEventListener('click', () => editDeliveryDialog.close());
 document.getElementById('editDeliveryForm').addEventListener('submit', async (event) => {

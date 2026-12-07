@@ -62,7 +62,8 @@
   </main>
 
   <dialog id="expenseDialog" class="expense-dialog" aria-labelledby="expenseTitle">
-    <div class="dialog-header"><div><p class="eyebrow">FORM BIAYA PERJALANAN</p><h2 id="expenseTitle">Form Biaya</h2><p id="expenseSummary" class="dialog-summary"></p></div><button id="closeExpense" class="close-button" type="button" aria-label="Tutup form">×</button></div>
+    <div class="dialog-header"><div><p class="eyebrow">PREVIEW CETAK · A4 DIBAGI 2</p><h2 id="expenseTitle">Dua Form Biaya</h2><p id="expenseSummary" class="dialog-summary">Pilih dua Form_ID untuk dicetak dalam satu lembar.</p></div><button id="closeExpense" class="close-button" type="button" aria-label="Tutup form">×</button></div>
+    <div class="expense-selectors"><label>Form ID 1<select id="expenseFormOne"></select></label><label>Form ID 2<select id="expenseFormTwo"></select></label></div>
     <div id="expensePrintContent" class="expense-print-content"></div>
     <div class="expense-actions"><button id="printExpense" class="button button-primary" type="button">Cetak Form</button></div>
   </dialog>
