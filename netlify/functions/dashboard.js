@@ -15,6 +15,10 @@ function parseSheetDate(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(value);
   }
+  if (typeof value === 'number' && Number.isFinite(value) && value > 20000) {
+    const excelDate = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(excelDate);
+  }
   const text = String(value ?? '').trim();
   if (!text) return '';
   let match = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -71,7 +75,6 @@ function categorizeStatus(status) {
 }
 
 exports.handler = async (event) => {
-  if (event.httpMethod !== 'GET') return json(405, { status: 'error', message: 'Metode request tidak didukung.' });
   const requestedDate = String(event.queryStringParameters?.date || '').trim();
   const requestedDateTime = requestedDate ? new Date(`${requestedDate}T00:00:00Z`) : null;
   if (requestedDate && (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) || Number.isNaN(requestedDateTime.getTime()) || requestedDateTime.toISOString().slice(0, 10) !== requestedDate)) {
@@ -100,13 +103,42 @@ exports.handler = async (event) => {
     const auth = new JWT({
       email: serviceAccountEmail,
       key: serviceAccountKey,
-      scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
+      scopes: ['https://www.googleapis.com/auth/spreadsheets'],
     });
     const spreadsheet = new GoogleSpreadsheet(GOOGLE_SPREADSHEET_ID, auth);
     await spreadsheet.loadInfo();
 
     // Operational sheet tabs share the same private spreadsheet connection as the dashboard.
     // Only expose an explicit allowlist of sheets and their row data.
+    if (event.httpMethod === 'POST') {
+      let payload;
+      try { payload = JSON.parse(event.body || '{}'); } catch { return json(400, { status: 'error', message: 'Isi request tidak valid.' }); }
+      if (payload.action !== 'updateRawDelivery') return json(400, { status: 'error', message: 'Aksi tidak dikenal.' });
+      const rowNumber = Number(payload.rowNumber);
+      const doNumber = String(payload.doNumber ?? '').trim();
+      const driverName = String(payload.driverName ?? '').trim();
+      const deliveryDate = String(payload.deliveryDate ?? '').trim();
+      const deliveryStatus = String(payload.deliveryStatus ?? '').trim();
+      const allowedStatuses = new Set(['Terkirim', 'Batal Sebagian', 'Batal Total']);
+      const dateValue = /^\d{4}-\d{2}-\d{2}$/.test(deliveryDate) ? new Date(`${deliveryDate}T00:00:00Z`) : null;
+      if (!Number.isInteger(rowNumber) || rowNumber < 2 || !doNumber || !driverName || !dateValue || Number.isNaN(dateValue.getTime()) || dateValue.toISOString().slice(0, 10) !== deliveryDate || !allowedStatuses.has(deliveryStatus)) {
+        return json(400, { status: 'error', message: 'Driver, tanggal, atau status tidak valid.' });
+      }
+      const rawSheet = spreadsheet.sheetsByTitle['Raw Data'];
+      if (!rawSheet) throw new Error('Sheet "Raw Data" tidak ditemukan.');
+      const rows = await rawSheet.getRows();
+      const row = rows.find((item) => Number(item.rowNumber ?? item._rowNumber) === rowNumber);
+      if (!row || String(rowValue(row, 'Nomor DO')).trim() !== doNumber) return json(409, { status: 'error', message: 'Baris data berubah atau sudah tidak ditemukan. Muat ulang data lalu coba kembali.' });
+      const validDrivers = new Set(rows.map((item) => String(rowValue(item, 'Nama Driver')).trim()).filter(Boolean).map((name) => normalized(name)));
+      if (!validDrivers.has(normalized(driverName))) return json(400, { status: 'error', message: 'Driver harus dipilih dari daftar driver di Raw Data.' });
+      row['Nama Driver'] = driverName;
+      row['Tanggal Kiriman'] = deliveryDate;
+      row['Status Aktual DO'] = deliveryStatus;
+      await row.save();
+      return json(200, { status: 'success', message: 'Data kiriman berhasil diperbarui.' });
+    }
+
+    if (event.httpMethod !== 'GET') return json(405, { status: 'error', message: 'Metode request tidak didukung.' });
     const view = String(event.queryStringParameters?.view || '').trim();
     const sheetViews = {
       raw: 'Raw Data',
@@ -121,21 +153,35 @@ exports.handler = async (event) => {
       const sheet = spreadsheet.sheetsByTitle[sheetTitle];
       if (!sheet) throw new Error(`Sheet "${sheetTitle}" tidak ditemukan.`);
       const rows = await sheet.getRows();
-      const data = rows.map((row) => row.toObject());
+      const data = rows.map((row) => ({
+        ...row.toObject(),
+        _sheetRow: row.rowNumber ?? row._rowNumber,
+        _deliveryDate: parseSheetDate(rowValue(row, 'Tanggal Kiriman')),
+        _formDate: parseSheetDate(rowValue(row, 'Tanggal Form')),
+      }));
+      const drivers = view === 'raw'
+        ? [...new Set(rows.map((row) => String(rowValue(row, 'Nama Driver')).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'))
+        : undefined;
       if (view === 'expenseForms') {
         const bopHeaderSheet = spreadsheet.sheetsByTitle['Header_BOP'];
         const bopDetailSheet = spreadsheet.sheetsByTitle['Detail_BOP'];
-        const [bopHeaders, bopDetails] = await Promise.all([
+        const kuliHeaderSheet = spreadsheet.sheetsByTitle['Header_Kuli'];
+        const kuliDetailSheet = spreadsheet.sheetsByTitle['Detail_Kuli'];
+        const [bopHeaders, bopDetails, kuliHeaders, kuliDetails] = await Promise.all([
           bopHeaderSheet ? bopHeaderSheet.getRows() : Promise.resolve([]),
           bopDetailSheet ? bopDetailSheet.getRows() : Promise.resolve([]),
+          kuliHeaderSheet ? kuliHeaderSheet.getRows() : Promise.resolve([]),
+          kuliDetailSheet ? kuliDetailSheet.getRows() : Promise.resolve([]),
         ]);
         return json(200, {
           status: 'success', view, sheet: sheetTitle, data,
           bopHeaders: bopHeaders.map((row) => row.toObject()),
           bopDetails: bopDetails.map((row) => row.toObject()),
+          kuliHeaders: kuliHeaders.map((row) => ({ ...row.toObject(), _kuliDate: parseSheetDate(rowValue(row, 'Tanggal')) })),
+          kuliDetails: kuliDetails.map((row) => row.toObject()),
         });
       }
-      return json(200, { status: 'success', view, sheet: sheetTitle, data });
+      return json(200, { status: 'success', view, sheet: sheetTitle, data, ...(drivers ? { drivers } : {}) });
     }
 
     const rawSheet = spreadsheet.sheetsByTitle['Raw Data'];

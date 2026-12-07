@@ -67,6 +67,19 @@
     <div class="expense-actions"><button id="printExpense" class="button button-primary" type="button">Cetak Form</button></div>
   </dialog>
 
+  <dialog id="editDeliveryDialog" class="expense-dialog edit-dialog" aria-labelledby="editDeliveryTitle">
+    <form id="editDeliveryForm" method="dialog">
+      <div class="dialog-header"><div><p class="eyebrow">UBAH DATA RAW DATA</p><h2 id="editDeliveryTitle">Edit Kiriman</h2><p id="editDeliveryDo" class="dialog-summary"></p></div><button id="closeEditDelivery" class="close-button" type="button" aria-label="Tutup form">×</button></div>
+      <div class="edit-fields">
+        <label>Nama Driver<select id="editDriver" required></select></label>
+        <label>Tanggal Kiriman<input id="editDeliveryDate" type="date" required></label>
+        <label>Status Aktual DO<select id="editDeliveryStatus" required><option value="Terkirim">Terkirim</option><option value="Batal Sebagian">Batal Sebagian</option><option value="Batal Total">Batal Total</option></select></label>
+        <p id="editDeliveryMessage" class="sheet-message" role="status" hidden></p>
+      </div>
+      <div class="expense-actions"><button id="saveDelivery" class="button button-primary" type="submit">Simpan Perubahan</button></div>
+    </form>
+  </dialog>
+
   <dialog id="detailDialog" class="detail-dialog" aria-labelledby="dialogTitle">
     <div class="dialog-header">
       <div><p class="eyebrow">DETAIL PENGIRIMAN</p><h2 id="dialogTitle">Daftar Kiriman</h2><p id="dialogSummary" class="dialog-summary"></p></div>

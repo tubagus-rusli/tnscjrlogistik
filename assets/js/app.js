@@ -9,7 +9,7 @@ const statusMeta = {
   batalTotal: { label: 'Batal Total', className: 'cancelled' },
 };
 const state = { drivers: [], map: null, markerLayer: null, activeDriver: null, loading: false };
-const sheetState = { tab: null, data: [], bopHeaders: [], bopDetails: [] };
+const sheetState = { tab: null, data: [], drivers: [], bopHeaders: [], bopDetails: [], kuliHeaders: [], kuliDetails: [] };
 const elements = {
   todayLabel: document.getElementById('todayLabel'), updatedAt: document.getElementById('updatedAt'),
   refreshButton: document.getElementById('refreshButton'), loading: document.getElementById('loading'),
@@ -132,7 +132,7 @@ elements.dialog.addEventListener('close', () => { state.activeDriver = null; });
 loadDashboard();
 
 const tabConfig = {
-  raw: { title: 'Raw Data', description: 'Data sumber pengiriman dan status DO.', view: 'raw', columns: ['Nomor SO', 'Nomor DO', 'Name of the ship-to party', 'Nama Driver', 'Alamat', 'Tanggal Kiriman', 'Status Aktual DO', 'Reason Batal'] },
+  raw: { title: 'Raw Data', description: 'Pilih baris untuk mengubah driver, tanggal kiriman, dan status aktual DO.', view: 'raw', columns: ['Nomor SO', 'Nomor DO', 'Name of the ship-to party', 'Nama Driver', 'Alamat', 'Tanggal Kiriman', 'Status Aktual DO', 'Aksi'] },
   deposits: { title: 'Setoran', description: 'Data setoran toko berdasarkan spreadsheet operasional.', view: 'deposits', columns: ['Tanggal Setor', 'Nama Toko', 'Kode Toko', 'No DO', 'Tipe Pembayaran', 'Value Batal/CN', 'Value Transfer', 'Total', 'Created By', 'Created At'] },
   archiveDo: { title: 'Archive Status DO', description: 'Arsip status dan hasil pengiriman DO.', view: 'archiveDo', columns: ['No DO', 'Kode Toko', 'Nama Toko', 'Alamat', 'Salesman', 'Value', 'Tanggal DO', 'Tanggal PGI', 'Pengirim', 'Status DO', 'Status Aktual DO', 'Tanggal Aktual Kirim', 'Reason Kirim Ulang', 'Reason Batal'] },
   archiveDeposits: { title: 'Archive Setoran', description: 'Arsip transaksi setoran.', view: 'archiveDeposits', columns: ['Input', 'Tanggal Setor', 'Nama Toko', 'Kode Toko', 'No DO', 'Tipe Pembayaran', 'Value Batal/CN', 'Value Transfer', 'Total', 'Created By'] },
@@ -160,10 +160,13 @@ function renderSheetRows() {
   rowCount.textContent = `${visible.length.toLocaleString('id-ID')} baris`;
   sheetRows.innerHTML = visible.map((row) => `<tr>${config.columns.map((column) => {
     const value = row[column] ?? '';
+    if (sheetState.tab === 'raw' && column === 'Tanggal Kiriman') return `<td>${escapeHTML(row._deliveryDate || value)}</td>`;
+    if (sheetState.tab === 'raw' && column === 'Aksi') return `<td><button class="edit-row-button" type="button" data-edit-row="${escapeHTML(row._sheetRow)}">Edit</button></td>`;
     if (sheetState.tab === 'expenses' && column === 'Form_ID') return `<td><button class="form-id-button" type="button" data-form-id="${escapeHTML(value)}">${escapeHTML(value || '—')}</button></td>`;
     return `<td>${escapeHTML(value)}</td>`;
   }).join('')}</tr>`).join('') || `<tr><td colspan="${config.columns.length}" class="table-empty">${sheetState.data.length ? 'Tidak ada data yang cocok.' : 'Tidak ada data pada sheet ini.'}</td></tr>`;
   sheetRows.querySelectorAll('[data-form-id]').forEach((button) => button.addEventListener('click', () => openExpense(button.dataset.formId)));
+  sheetRows.querySelectorAll('[data-edit-row]').forEach((button) => button.addEventListener('click', () => openDeliveryEditor(Number(button.dataset.editRow))));
 }
 
 async function openSheet(tab) {
@@ -183,8 +186,11 @@ async function openSheet(tab) {
     const result = await response.json();
     if (!response.ok || result.status !== 'success' || !Array.isArray(result.data)) throw new Error(result.message || 'Data gagal dimuat.');
     sheetState.data = result.data;
+    sheetState.drivers = result.drivers || [];
     sheetState.bopHeaders = result.bopHeaders || [];
     sheetState.bopDetails = result.bopDetails || [];
+    sheetState.kuliHeaders = result.kuliHeaders || [];
+    sheetState.kuliDetails = result.kuliDetails || [];
     sheetMessage.hidden = true;
     renderSheetRows();
   } catch (error) {
@@ -198,13 +204,95 @@ async function openSheet(tab) {
 function openExpense(formId) {
   const header = sheetState.data.find((row) => String(row.Form_ID ?? '').trim() === formId);
   if (!header) return;
-  const bop = sheetState.bopHeaders.find((row) => String(row.Form_ID ?? '').trim() === formId);
+  const bop = sheetState.bopHeaders.filter((row) => String(row.Form_ID ?? '').trim() === formId);
   const details = sheetState.bopDetails.filter((row) => String(row.Form_ID ?? '').trim() === formId);
+  const formDate = String(header._formDate || '').trim();
+  const kuliForms = sheetState.kuliHeaders.filter((row) => normalizedName(row['Nama Driver']) === normalizedName(header['Nama Driver']) && String(row._kuliDate || '').trim() === formDate);
+  const kuliFormIds = new Set(kuliForms.map((row) => String(row.Form_ID ?? '').trim()));
+  const kuliIds = new Set(kuliForms.map((row) => String(row.Kuli_ID ?? '').trim()));
+  const kuliDetails = sheetState.kuliDetails.filter((row) => kuliIds.has(String(row.Kuli_ID ?? '').trim()) || kuliFormIds.has(String(row.Form_ID ?? '').trim()));
+  const expenseRows = details.map((item) => ({ item, market: bop.find((entry) => String(entry.BOP_ID ?? '').trim() === String(item.BOP_ID ?? '').trim())?.['Pasar/Blok'] || '' }));
+  const productCategories = ['MNG', 'COCONUT LIQUID', 'COCONUT POWDER', 'SEASONED FLOUR', 'SAUCE', 'LARASA', 'KPS', 'HPI', 'MSBI', 'CURRY POUX', 'SALT'];
+  const productRows = productCategories.map((category) => {
+    const matches = kuliDetails.filter((item) => normalizedName(item.Kategori) === normalizedName(category));
+    const qty = matches.reduce((sum, item) => sum + (Number(item['Qty Carton']) || 0), 0);
+    const subtotal = matches.reduce((sum, item) => sum + (Number(item.Subtotal) || 0), 0);
+    const rates = [...new Set(matches.map((item) => Number(item['Rupiah/Crt'])).filter(Number.isFinite))];
+    return { category, qty, subtotal, rate: rates.length === 1 ? rates[0] : null, note: matches.map((item) => String(item.Keterangan || '').trim()).filter(Boolean).join(', ') };
+  });
+  const rupiah = (value) => value ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(value) : '-';
+  const categoriesFor = (value) => {
+    const category = normalizedName(value);
+    if (category.includes('parkir')) return 'parkir';
+    if (category.includes('tol')) return 'tol';
+    if (category.includes('service') || category.includes('maintenance')) return 'service';
+    return 'other';
+  };
+  const amountFor = (item, category) => categoriesFor(item['Kategori Biaya']) === category ? Number(item.Subtotal) || 0 : 0;
+  const date = formatExpenseDate(formDate || header['Tanggal Form']);
+  const driver = header['Nama Driver'] || '—';
+  const totalBop = details.reduce((sum, item) => sum + (Number(item.Subtotal) || 0), 0);
+  const totalKuli = kuliDetails.reduce((sum, item) => sum + (Number(item.Subtotal) || 0), 0);
+  const total = totalBop + totalKuli;
+  const expenseTableRows = Array.from({ length: Math.max(11, expenseRows.length) }, (_, index) => {
+    const entry = expenseRows[index];
+    const item = entry?.item || {};
+    const amounts = ['parkir', 'tol', 'service', 'other'].map((category) => amountFor(item, category));
+    const product = productRows[index];
+    return `<tr><td class="cell-center">${index + 1}</td><td></td><td></td><td>${escapeHTML(entry?.market || '')}</td>${amounts.map((amount) => `<td class="cell-number">${amount ? rupiah(amount) : '-'}</td>`).join('')}<td>${escapeHTML(item.Keterangan || '')}</td><td class="product-name">${product ? escapeHTML(product.category) : ''}</td><td class="cell-number">${product?.qty ? rupiah(product.qty) : '-'}</td><td class="cell-number">-</td><td class="cell-number">${product?.rate ? rupiah(product.rate) : '-'}</td><td class="cell-number">${product?.subtotal ? rupiah(product.subtotal) : '-'}</td><td>${escapeHTML(product?.note || '')}</td></tr>`;
+  }).join('');
+  const words = terbilangRupiah(total);
   document.getElementById('expenseTitle').textContent = `Form Biaya · ${formId}`;
-  document.getElementById('expenseSummary').textContent = `${header['Nama Driver'] || '—'} · ${header['Plat No'] || '—'} · ${header['Tanggal Form'] || '—'}`;
-  const expenseLines = details.map((item) => `<tr><td>${escapeHTML(item['Kategori Biaya'] || '')}</td><td>${escapeHTML(item.Keterangan || '')}</td><td>${moneyFormat.format(Number(item.Subtotal) || 0)}</td></tr>`).join('');
-  document.getElementById('expensePrintContent').innerHTML = `<div class="print-form"><h2>BIAYA PENGIRIMAN</h2><dl><dt>Form ID</dt><dd>${escapeHTML(formId)}</dd><dt>Nama Driver</dt><dd>${escapeHTML(header['Nama Driver'] || '—')}</dd><dt>Plat No</dt><dd>${escapeHTML(header['Plat No'] || '—')}</dd><dt>Tanggal</dt><dd>${escapeHTML(header['Tanggal Form'] || '—')}</dd>${bop ? `<dt>Pasar/Blok</dt><dd>${escapeHTML(bop['Pasar/Blok'] || '—')}</dd>` : ''}</dl><h3>Rincian Biaya Operasional</h3><table><thead><tr><th>Kategori</th><th>Keterangan</th><th>Subtotal</th></tr></thead><tbody>${expenseLines || '<tr><td colspan="3">Tidak ada rincian biaya untuk Form_ID ini.</td></tr>'}</tbody></table><p class="print-total">Total biaya: ${moneyFormat.format(details.reduce((sum, item) => sum + (Number(item.Subtotal) || 0), 0))}</p></div>`;
+  document.getElementById('expenseSummary').textContent = `${driver} · ${header['Plat No'] || '—'} · ${date}`;
+  document.getElementById('expensePrintContent').innerHTML = `<article class="print-form">
+    <header class="print-form-header"><img src="/assets/images/TNS.png" alt="TNS Tumbakmas Niagasakti"><h1>BIAYA PENGIRIMAN</h1><div><strong>Tanggal :</strong> ${escapeHTML(date)}</div></header>
+    <section class="print-identity"><div><strong>Nama Supir :</strong> ${escapeHTML(driver)}</div><div><strong>Zona :</strong></div><div><strong>Area/Sub Area :</strong></div><div><strong>No. Polisi :</strong> ${escapeHTML(header['Plat No'] || '')}</div><div><strong>Form ID :</strong> ${escapeHTML(formId)}</div><div></div></section>
+    <table class="expense-grid"><thead><tr><th rowspan="2">No</th><th rowspan="2">Nama Toko</th><th rowspan="2">No BP</th><th rowspan="2">Pasar / Blok</th><th colspan="2">Biaya Parking &amp; Toll</th><th rowspan="2">Biaya Service &amp;<br>Maintenance</th><th rowspan="2">LAIN-LAIN</th><th rowspan="2">Keterangan</th><th rowspan="2">Product Category</th><th rowspan="2">Jumlah CRT<br>Daftar Muat</th><th rowspan="2">Jumlah CRT<br>Claim</th><th rowspan="2">Rupiah CRT</th><th rowspan="2">Biaya KULI</th><th rowspan="2">Keterangan</th></tr><tr><th>PARKIR</th><th>TOL</th></tr></thead><tbody>${expenseTableRows}<tr class="subtotal-row"><td colspan="4">SUB TOTAL</td><td>${rupiah(details.reduce((sum, item) => sum + amountFor(item, 'parkir'), 0))}</td><td>${rupiah(details.reduce((sum, item) => sum + amountFor(item, 'tol'), 0))}</td><td>${rupiah(details.reduce((sum, item) => sum + amountFor(item, 'service'), 0))}</td><td>${rupiah(details.reduce((sum, item) => sum + amountFor(item, 'other'), 0))}</td><td></td><td>SUB TOTAL</td><td>${rupiah(productRows.reduce((sum, item) => sum + item.qty, 0))}</td><td>-</td><td></td><td>${rupiah(totalKuli)}</td><td></td></tr></tbody></table>
+    <section class="print-signatures"><div class="signature-approvals"><div><strong>Diajukan Oleh</strong><b>DRIVER</b><span>(Nama Jelas, Paraf, Tgl)</span></div><div><strong>Telah di Verifikasi Sesuai BP Terkirim</strong><b>SUPERVISOR (T&amp;D / WH)</b><span>(Nama Jelas, Paraf, Tgl)</span></div></div><div class="signature-total"><div class="total-label">TOTAL</div><strong>Rp <span>${rupiah(total)}</span></strong><small>TERBILANG :</small><b>${escapeHTML(words)}</b></div></section>
+  </article>`;
   expenseDialog.showModal();
+}
+
+function normalizedName(value) { return String(value ?? '').trim().toLocaleLowerCase('id-ID'); }
+function formatExpenseDate(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) return `${Number(match[3])}/${Number(match[2])}/${match[1]}`;
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? text : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
+}
+function terbilangRupiah(input) {
+  const number = Math.floor(Math.abs(Number(input) || 0));
+  if (!number) return 'Nol Rupiah';
+  const small = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas'];
+  function say(n) {
+    if (n < 12) return small[n];
+    if (n < 20) return `${say(n - 10)} Belas`;
+    if (n < 100) return `${say(Math.floor(n / 10))} Puluh ${say(n % 10)}`.trim();
+    if (n < 200) return `Seratus ${say(n - 100)}`.trim();
+    if (n < 1000) return `${say(Math.floor(n / 100))} Ratus ${say(n % 100)}`.trim();
+    if (n < 2000) return `Seribu ${say(n - 1000)}`.trim();
+    if (n < 1000000) return `${say(Math.floor(n / 1000))} Ribu ${say(n % 1000)}`.trim();
+    if (n < 1000000000) return `${say(Math.floor(n / 1000000))} Juta ${say(n % 1000000)}`.trim();
+    if (n < 1000000000000) return `${say(Math.floor(n / 1000000000))} Miliar ${say(n % 1000000000)}`.trim();
+    return `${say(Math.floor(n / 1000000000000))} Triliun ${say(n % 1000000000000)}`.trim();
+  }
+  return `${say(number).replace(/\s+/g, ' ').trim()} Rupiah`;
+}
+
+function openDeliveryEditor(rowNumber) {
+  const row = sheetState.data.find((item) => Number(item._sheetRow) === rowNumber);
+  if (!row) return;
+  document.getElementById('editDeliveryDo').textContent = `Nomor DO: ${row['Nomor DO'] || '—'}`;
+  document.getElementById('editDriver').innerHTML = sheetState.drivers.map((name) => `<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`).join('');
+  document.getElementById('editDriver').value = String(row['Nama Driver'] || '');
+  document.getElementById('editDeliveryDate').value = row._deliveryDate || '';
+  document.getElementById('editDeliveryStatus').value = ['Terkirim', 'Batal Sebagian', 'Batal Total'].includes(row['Status Aktual DO']) ? row['Status Aktual DO'] : 'Terkirim';
+  document.getElementById('editDeliveryMessage').hidden = true;
+  document.getElementById('editDeliveryForm').dataset.rowNumber = String(rowNumber);
+  document.getElementById('editDeliveryForm').dataset.doNumber = String(row['Nomor DO'] || '');
+  document.getElementById('editDeliveryDialog').showModal();
 }
 
 document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => {
@@ -219,3 +307,33 @@ document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListe
 sheetSearch.addEventListener('input', renderSheetRows);
 document.getElementById('closeExpense').addEventListener('click', () => expenseDialog.close());
 document.getElementById('printExpense').addEventListener('click', () => window.print());
+const editDeliveryDialog = document.getElementById('editDeliveryDialog');
+document.getElementById('closeEditDelivery').addEventListener('click', () => editDeliveryDialog.close());
+document.getElementById('editDeliveryForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const saveButton = document.getElementById('saveDelivery');
+  const message = document.getElementById('editDeliveryMessage');
+  saveButton.disabled = true;
+  message.hidden = false;
+  message.textContent = 'Menyimpan perubahan…';
+  try {
+    const response = await fetch(API_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        action: 'updateRawDelivery', rowNumber: Number(form.dataset.rowNumber), doNumber: form.dataset.doNumber,
+        driverName: document.getElementById('editDriver').value,
+        deliveryDate: document.getElementById('editDeliveryDate').value,
+        deliveryStatus: document.getElementById('editDeliveryStatus').value,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok || result.status !== 'success') throw new Error(result.message || 'Perubahan gagal disimpan.');
+    editDeliveryDialog.close();
+    await openSheet('raw');
+  } catch (error) {
+    message.textContent = error.message || 'Perubahan gagal disimpan.';
+  } finally {
+    saveButton.disabled = false;
+  }
+});
