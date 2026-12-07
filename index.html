@@ -8,16 +8,18 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="/assets/css/style.css">
   <link rel="stylesheet" href="/assets/css/theme-blue.css">
+  <link rel="stylesheet" href="/assets/css/portal.css">
   <style>[hidden] { display: none !important; }</style>
 </head>
 <body>
-  <main class="page-shell">
+  <main class="page-shell portal-shell">
     <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">T</div>
       <!-- <img class="brand-logo" src="/assets/images/TNS.png" alt="TNS — Tumbakmas Niagasakti"> -->
       <div class="heading">
         <p class="eyebrow">OPERASIONAL · TNS CIANJUR</p>
-        <h1>Delivery Orders Monitoring TNS Cianjur</h1>
-        <!-- <p class="subtitle">Ringkasan data kiriman dari spreadsheet.</p> -->
+        <h1 id="pageTitle">Dashboard Delivery Monitoring</h1>
+        <p class="subtitle" id="pageDescription">Ringkasan kiriman per driver, status pengiriman, dan setoran.</p>
       </div>
       <div class="header-actions">
         <time id="todayLabel"></time>
@@ -25,6 +27,16 @@
       </div>
     </header>
 
+    <nav class="sheet-tabs" aria-label="Navigasi data operasional">
+      <button type="button" class="sheet-tab active" data-tab="dashboard">Dashboard</button>
+      <button type="button" class="sheet-tab" data-tab="raw">Raw Data</button>
+      <button type="button" class="sheet-tab" data-tab="deposits">Setoran</button>
+      <button type="button" class="sheet-tab" data-tab="archiveDo">Archive Status DO</button>
+      <button type="button" class="sheet-tab" data-tab="archiveDeposits">Archive Setoran</button>
+      <button type="button" class="sheet-tab" data-tab="expenses">Form Biaya</button>
+    </nav>
+
+    <div id="dashboardPanel">
     <section id="notice" class="notice" role="status" hidden></section>
     <section id="loading" class="loading-panel" aria-live="polite">
       <span class="spinner" aria-hidden="true"></span><span>Memuat data kiriman…</span>
@@ -37,7 +49,23 @@
     </section>
     <section id="driverGrid" class="driver-grid" aria-label="Ringkasan kiriman per driver"></section>
     <footer class="page-footer">Data diperbarui <time id="updatedAt">—</time></footer>
+    </div>
+
+    <section id="sheetPanel" class="sheet-panel" hidden>
+      <div class="sheet-toolbar">
+        <label class="search-field"><span class="sr-only">Cari data</span><input id="sheetSearch" type="search" placeholder="Cari pada data…"></label>
+        <span id="rowCount" class="row-count"></span>
+      </div>
+      <div id="sheetMessage" class="sheet-message" role="status" hidden></div>
+      <div class="data-table-wrap"><table class="data-table"><thead id="sheetHead"></thead><tbody id="sheetRows"></tbody></table></div>
+    </section>
   </main>
+
+  <dialog id="expenseDialog" class="expense-dialog" aria-labelledby="expenseTitle">
+    <div class="dialog-header"><div><p class="eyebrow">FORM BIAYA PERJALANAN</p><h2 id="expenseTitle">Form Biaya</h2><p id="expenseSummary" class="dialog-summary"></p></div><button id="closeExpense" class="close-button" type="button" aria-label="Tutup form">×</button></div>
+    <div id="expensePrintContent" class="expense-print-content"></div>
+    <div class="expense-actions"><button id="printExpense" class="button button-primary" type="button">Cetak Form</button></div>
+  </dialog>
 
   <dialog id="detailDialog" class="detail-dialog" aria-labelledby="dialogTitle">
     <div class="dialog-header">

@@ -9,6 +9,7 @@ const statusMeta = {
   batalTotal: { label: 'Batal Total', className: 'cancelled' },
 };
 const state = { drivers: [], map: null, markerLayer: null, activeDriver: null, loading: false };
+const sheetState = { tab: null, data: [], bopHeaders: [], bopDetails: [] };
 const elements = {
   todayLabel: document.getElementById('todayLabel'), updatedAt: document.getElementById('updatedAt'),
   refreshButton: document.getElementById('refreshButton'), loading: document.getElementById('loading'),
@@ -123,9 +124,98 @@ function renderMap(driver) {
 }
 
 elements.todayLabel.textContent = displayDate.format(new Date());
-elements.refreshButton.addEventListener('click', loadDashboard);
+elements.refreshButton.addEventListener('click', () => sheetState.tab ? openSheet(sheetState.tab) : loadDashboard());
 document.querySelector('[data-refresh]').addEventListener('click', loadDashboard);
 document.getElementById('closeDialog').addEventListener('click', () => elements.dialog.close());
 elements.dialog.addEventListener('click', (event) => { if (event.target === elements.dialog) elements.dialog.close(); });
 elements.dialog.addEventListener('close', () => { state.activeDriver = null; });
 loadDashboard();
+
+const tabConfig = {
+  raw: { title: 'Raw Data', description: 'Data sumber pengiriman dan status DO.', view: 'raw', columns: ['Nomor SO', 'Nomor DO', 'Name of the ship-to party', 'Nama Driver', 'Alamat', 'Tanggal Kiriman', 'Status Aktual DO', 'Reason Batal'] },
+  deposits: { title: 'Setoran', description: 'Data setoran toko berdasarkan spreadsheet operasional.', view: 'deposits', columns: ['Tanggal Setor', 'Nama Toko', 'Kode Toko', 'No DO', 'Tipe Pembayaran', 'Value Batal/CN', 'Value Transfer', 'Total', 'Created By', 'Created At'] },
+  archiveDo: { title: 'Archive Status DO', description: 'Arsip status dan hasil pengiriman DO.', view: 'archiveDo', columns: ['No DO', 'Kode Toko', 'Nama Toko', 'Alamat', 'Salesman', 'Value', 'Tanggal DO', 'Tanggal PGI', 'Pengirim', 'Status DO', 'Status Aktual DO', 'Tanggal Aktual Kirim', 'Reason Kirim Ulang', 'Reason Batal'] },
+  archiveDeposits: { title: 'Archive Setoran', description: 'Arsip transaksi setoran.', view: 'archiveDeposits', columns: ['Input', 'Tanggal Setor', 'Nama Toko', 'Kode Toko', 'No DO', 'Tipe Pembayaran', 'Value Batal/CN', 'Value Transfer', 'Total', 'Created By'] },
+  expenses: { title: 'Form Biaya', description: 'Pilih form dari Header_Biaya berdasarkan Form_ID untuk melihat dan mencetak form.', view: 'expenseForms', columns: ['Form_ID', 'Tanggal Form', 'Nama Driver', 'Plat No'] },
+};
+
+const pageTitle = document.getElementById('pageTitle');
+const pageDescription = document.getElementById('pageDescription');
+const dashboardPanel = document.getElementById('dashboardPanel');
+const sheetPanel = document.getElementById('sheetPanel');
+const sheetHead = document.getElementById('sheetHead');
+const sheetRows = document.getElementById('sheetRows');
+const sheetSearch = document.getElementById('sheetSearch');
+const sheetMessage = document.getElementById('sheetMessage');
+const rowCount = document.getElementById('rowCount');
+const expenseDialog = document.getElementById('expenseDialog');
+
+function currentConfig() { return tabConfig[sheetState.tab]; }
+
+function renderSheetRows() {
+  const config = currentConfig();
+  if (!config) return;
+  const query = sheetSearch.value.trim().toLocaleLowerCase('id-ID');
+  const visible = sheetState.data.filter((row) => !query || config.columns.some((column) => String(row[column] ?? '').toLocaleLowerCase('id-ID').includes(query)));
+  rowCount.textContent = `${visible.length.toLocaleString('id-ID')} baris`;
+  sheetRows.innerHTML = visible.map((row) => `<tr>${config.columns.map((column) => {
+    const value = row[column] ?? '';
+    if (sheetState.tab === 'expenses' && column === 'Form_ID') return `<td><button class="form-id-button" type="button" data-form-id="${escapeHTML(value)}">${escapeHTML(value || '—')}</button></td>`;
+    return `<td>${escapeHTML(value)}</td>`;
+  }).join('')}</tr>`).join('') || `<tr><td colspan="${config.columns.length}" class="table-empty">${sheetState.data.length ? 'Tidak ada data yang cocok.' : 'Tidak ada data pada sheet ini.'}</td></tr>`;
+  sheetRows.querySelectorAll('[data-form-id]').forEach((button) => button.addEventListener('click', () => openExpense(button.dataset.formId)));
+}
+
+async function openSheet(tab) {
+  const config = tabConfig[tab];
+  sheetState.tab = tab;
+  pageTitle.textContent = config.title;
+  pageDescription.textContent = config.description;
+  dashboardPanel.hidden = true;
+  sheetPanel.hidden = false;
+  sheetMessage.hidden = false;
+  sheetMessage.textContent = 'Memuat data…';
+  sheetHead.innerHTML = `<tr>${config.columns.map((column) => `<th>${escapeHTML(column)}</th>`).join('')}</tr>`;
+  sheetRows.innerHTML = '';
+  sheetSearch.value = '';
+  try {
+    const response = await fetch(`${API_URL}?view=${encodeURIComponent(config.view)}`, { headers: { Accept: 'application/json' } });
+    const result = await response.json();
+    if (!response.ok || result.status !== 'success' || !Array.isArray(result.data)) throw new Error(result.message || 'Data gagal dimuat.');
+    sheetState.data = result.data;
+    sheetState.bopHeaders = result.bopHeaders || [];
+    sheetState.bopDetails = result.bopDetails || [];
+    sheetMessage.hidden = true;
+    renderSheetRows();
+  } catch (error) {
+    sheetState.data = [];
+    sheetRows.innerHTML = '';
+    rowCount.textContent = '';
+    sheetMessage.textContent = `${error.message || 'Koneksi ke server gagal.'} Silakan muat ulang tab.`;
+  }
+}
+
+function openExpense(formId) {
+  const header = sheetState.data.find((row) => String(row.Form_ID ?? '').trim() === formId);
+  if (!header) return;
+  const bop = sheetState.bopHeaders.find((row) => String(row.Form_ID ?? '').trim() === formId);
+  const details = sheetState.bopDetails.filter((row) => String(row.Form_ID ?? '').trim() === formId);
+  document.getElementById('expenseTitle').textContent = `Form Biaya · ${formId}`;
+  document.getElementById('expenseSummary').textContent = `${header['Nama Driver'] || '—'} · ${header['Plat No'] || '—'} · ${header['Tanggal Form'] || '—'}`;
+  const expenseLines = details.map((item) => `<tr><td>${escapeHTML(item['Kategori Biaya'] || '')}</td><td>${escapeHTML(item.Keterangan || '')}</td><td>${moneyFormat.format(Number(item.Subtotal) || 0)}</td></tr>`).join('');
+  document.getElementById('expensePrintContent').innerHTML = `<div class="print-form"><h2>BIAYA PENGIRIMAN</h2><dl><dt>Form ID</dt><dd>${escapeHTML(formId)}</dd><dt>Nama Driver</dt><dd>${escapeHTML(header['Nama Driver'] || '—')}</dd><dt>Plat No</dt><dd>${escapeHTML(header['Plat No'] || '—')}</dd><dt>Tanggal</dt><dd>${escapeHTML(header['Tanggal Form'] || '—')}</dd>${bop ? `<dt>Pasar/Blok</dt><dd>${escapeHTML(bop['Pasar/Blok'] || '—')}</dd>` : ''}</dl><h3>Rincian Biaya Operasional</h3><table><thead><tr><th>Kategori</th><th>Keterangan</th><th>Subtotal</th></tr></thead><tbody>${expenseLines || '<tr><td colspan="3">Tidak ada rincian biaya untuk Form_ID ini.</td></tr>'}</tbody></table><p class="print-total">Total biaya: ${moneyFormat.format(details.reduce((sum, item) => sum + (Number(item.Subtotal) || 0), 0))}</p></div>`;
+  expenseDialog.showModal();
+}
+
+document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => {
+  document.querySelectorAll('[data-tab]').forEach((tab) => tab.classList.toggle('active', tab === button));
+  if (button.dataset.tab === 'dashboard') {
+    sheetPanel.hidden = true;
+    dashboardPanel.hidden = false;
+    pageTitle.textContent = 'Dashboard Delivery Monitoring';
+    pageDescription.textContent = 'Ringkasan kiriman per driver, status pengiriman, dan setoran.';
+  } else openSheet(button.dataset.tab);
+}));
+sheetSearch.addEventListener('input', renderSheetRows);
+document.getElementById('closeExpense').addEventListener('click', () => expenseDialog.close());
+document.getElementById('printExpense').addEventListener('click', () => window.print());

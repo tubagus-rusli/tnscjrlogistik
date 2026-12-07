@@ -104,6 +104,40 @@ exports.handler = async (event) => {
     });
     const spreadsheet = new GoogleSpreadsheet(GOOGLE_SPREADSHEET_ID, auth);
     await spreadsheet.loadInfo();
+
+    // Operational sheet tabs share the same private spreadsheet connection as the dashboard.
+    // Only expose an explicit allowlist of sheets and their row data.
+    const view = String(event.queryStringParameters?.view || '').trim();
+    const sheetViews = {
+      raw: 'Raw Data',
+      deposits: 'Setoran',
+      archiveDo: 'Archive Status DO',
+      archiveDeposits: 'Archive Setoran',
+      expenseForms: 'Header_Biaya',
+    };
+    if (view && view !== 'dashboard') {
+      const sheetTitle = sheetViews[view];
+      if (!sheetTitle) return json(400, { status: 'error', message: 'Tab data tidak dikenal.' });
+      const sheet = spreadsheet.sheetsByTitle[sheetTitle];
+      if (!sheet) throw new Error(`Sheet "${sheetTitle}" tidak ditemukan.`);
+      const rows = await sheet.getRows();
+      const data = rows.map((row) => row.toObject());
+      if (view === 'expenseForms') {
+        const bopHeaderSheet = spreadsheet.sheetsByTitle['Header_BOP'];
+        const bopDetailSheet = spreadsheet.sheetsByTitle['Detail_BOP'];
+        const [bopHeaders, bopDetails] = await Promise.all([
+          bopHeaderSheet ? bopHeaderSheet.getRows() : Promise.resolve([]),
+          bopDetailSheet ? bopDetailSheet.getRows() : Promise.resolve([]),
+        ]);
+        return json(200, {
+          status: 'success', view, sheet: sheetTitle, data,
+          bopHeaders: bopHeaders.map((row) => row.toObject()),
+          bopDetails: bopDetails.map((row) => row.toObject()),
+        });
+      }
+      return json(200, { status: 'success', view, sheet: sheetTitle, data });
+    }
+
     const rawSheet = spreadsheet.sheetsByTitle['Raw Data'];
     const depositSheet = spreadsheet.sheetsByTitle['Setoran'];
     if (!rawSheet || !depositSheet) throw new Error('Sheet "Raw Data" atau "Setoran" tidak ditemukan.');
