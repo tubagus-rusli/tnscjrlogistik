@@ -1,5 +1,6 @@
 const { GoogleSpreadsheet } = require('google-spreadsheet');
 const { JWT } = require('google-auth-library');
+const { requireAuth } = require('./_shared/auth');
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
 
@@ -75,6 +76,11 @@ function categorizeStatus(status) {
 }
 
 exports.handler = async (event) => {
+  const allowedRoles = event.httpMethod === 'POST'
+    ? ['super_admin', 'admin', 'operator']
+    : ['super_admin', 'admin', 'operator', 'viewer'];
+  const authentication = await requireAuth(event, { allowedRoles });
+  if (!authentication.ok) return authentication.response;
   const requestedDate = String(event.queryStringParameters?.date || '').trim();
   const requestedDateTime = requestedDate ? new Date(`${requestedDate}T00:00:00Z`) : null;
   if (requestedDate && (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) || Number.isNaN(requestedDateTime.getTime()) || requestedDateTime.toISOString().slice(0, 10) !== requestedDate)) {
