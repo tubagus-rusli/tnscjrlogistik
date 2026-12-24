@@ -1,101 +1,50 @@
 <!doctype html>
 <html lang="id">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f7f6">
-  <title>Delivery Orders Monitoring TNS Cianjur</title>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f4f7f6">
+  <title>Dashboard · TNS Logistics</title>
+  <link rel="stylesheet" href="/assets/vendor/volt/volt.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="stylesheet" href="/assets/css/style.css">
-  <link rel="stylesheet" href="/assets/css/theme-blue.css">
-  <link rel="stylesheet" href="/assets/css/portal.css">
-  <style>[hidden] { display: none !important; }</style>
+  <link rel="stylesheet" href="/assets/css/portal-shell.css"><link rel="stylesheet" href="/assets/css/dashboard.css">
 </head>
-<body>
-  <main class="page-shell portal-shell">
-    <header class="topbar">
-      <div class="brand-mark" aria-hidden="true">T</div>
-      <!-- <img class="brand-logo" src="/assets/images/TNS.png" alt="TNS — Tumbakmas Niagasakti"> -->
-      <div class="heading">
-        <p class="eyebrow">OPERASIONAL · TNS CIANJUR</p>
-        <h1 id="pageTitle">Dashboard Delivery Monitoring</h1>
-        <p class="subtitle" id="pageDescription">Ringkasan kiriman per driver, status pengiriman, dan setoran.</p>
-      </div>
-      <div class="header-actions">
-        <time id="todayLabel"></time>
-        <button id="refreshButton" class="button button-primary" type="button"><span aria-hidden="true">↻</span> Refresh</button>
-      </div>
-    </header>
+<body class="portal-layout" data-portal-page="dashboard">
+  <nav id="sidebarMenu" class="sidebar d-lg-block bg-gray-800 text-white collapse" data-shell-sidebar aria-label="Navigasi utama"></nav>
+  <main class="content"><div data-shell-navbar></div>
+    <div class="container-fluid px-0 py-4 dashboard-page">
+      <div data-shell-loading class="alert alert-info" role="status">Memverifikasi akun…</div><div data-shell-error class="alert alert-danger" role="alert" hidden></div>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4"><div><h1 class="h4 mb-1">Dashboard Delivery Monitoring</h1><p class="text-gray-600 mb-0">Ringkasan pengiriman dan setoran per driver.</p></div><button id="dashboard-refresh" class="btn btn-primary d-inline-flex align-items-center" type="button"><span class="me-2" aria-hidden="true">↻</span> Refresh</button></div>
 
-    <nav class="sheet-tabs" aria-label="Navigasi data operasional">
-      <button type="button" class="sheet-tab active" data-tab="dashboard">Dashboard</button>
-      <button type="button" class="sheet-tab" data-tab="raw">Raw Data</button>
-      <button type="button" class="sheet-tab" data-tab="deposits">Setoran</button>
-      <button type="button" class="sheet-tab" data-tab="archiveDo">Archive Status DO</button>
-      <button type="button" class="sheet-tab" data-tab="archiveDeposits">Archive Setoran</button>
-      <button type="button" class="sheet-tab" data-tab="expenses">Form Biaya</button>
-    </nav>
+      <section class="row g-3 mb-4" aria-label="Filter periode">
+        <div class="col-12 col-xl-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="d-flex justify-content-between align-items-start gap-3 mb-3"><div><h2 class="h6 mb-1">Periode pengiriman</h2><p class="text-gray-600 small mb-0">Berdasarkan Raw Data · Tanggal Kiriman</p></div><select id="delivery-mode" class="form-select form-select-sm dashboard-mode" aria-label="Mode periode pengiriman"><option value="single">Satu tanggal</option><option value="range">Rentang tanggal</option></select></div><div class="row g-2"><div class="col"><label for="delivery-start" class="form-label small">Tanggal mulai</label><input id="delivery-start" class="form-control" type="date"></div><div id="delivery-end-wrap" class="col" hidden><label for="delivery-end" class="form-label small">Tanggal akhir</label><input id="delivery-end" class="form-control" type="date"></div></div></div></div></div>
+        <div class="col-12 col-xl-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="d-flex justify-content-between align-items-start gap-3 mb-3"><div><h2 class="h6 mb-1">Periode setoran</h2><p class="text-gray-600 small mb-0">Berdasarkan Setoran · Tanggal Setor</p></div><select id="deposit-mode" class="form-select form-select-sm dashboard-mode" aria-label="Mode periode setoran"><option value="single">Satu tanggal</option><option value="range">Rentang tanggal</option></select></div><div class="row g-2"><div class="col"><label for="deposit-start" class="form-label small">Tanggal mulai</label><input id="deposit-start" class="form-control" type="date"></div><div id="deposit-end-wrap" class="col" hidden><label for="deposit-end" class="form-label small">Tanggal akhir</label><input id="deposit-end" class="form-control" type="date"></div></div></div></div></div>
+      </section>
+      <div id="active-period" class="small text-gray-600 mb-3" aria-live="polite"></div>
+      <div id="dashboard-loading" class="alert alert-info d-flex align-items-center gap-2" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Memuat ringkasan…</div>
+      <div id="dashboard-error" class="alert alert-danger" role="alert" hidden></div>
+      <div id="dashboard-empty" class="alert alert-secondary" role="status" hidden>Tidak ada pengiriman atau setoran pada periode yang dipilih.</div>
 
-    <div id="dashboardPanel">
-    <section id="notice" class="notice" role="status" hidden></section>
-    <section id="loading" class="loading-panel" aria-live="polite">
-      <span class="spinner" aria-hidden="true"></span><span>Memuat data kiriman…</span>
-    </section>
-    <section id="emptyState" class="empty-panel" hidden>
-      <div class="empty-icon" aria-hidden="true">⌕</div>
-      <h2>Belum ada data kiriman</h2>
-      <p>Data untuk hari ini belum tersedia di spreadsheet.</p>
-      <button class="button button-secondary" type="button" data-refresh>Refresh data</button>
-    </section>
-    <section id="driverGrid" class="driver-grid" aria-label="Ringkasan kiriman per driver"></section>
-    <footer class="page-footer">Data diperbarui <time id="updatedAt">—</time></footer>
+      <section id="dashboard-results" hidden>
+        <div class="row g-3 mb-4" aria-label="Ringkasan utama">
+          <div class="col-12 col-sm-6 col-xxl"><article class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-gray-600 small">Total DO</div><div id="kpi-total-do" class="h3 mb-0">—</div></div></article></div>
+          <div class="col-12 col-sm-6 col-xxl"><article class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-gray-600 small">Terkirim</div><div id="kpi-terkirim" class="h3 text-success mb-0">—</div></div></article></div>
+          <div class="col-12 col-sm-6 col-xxl"><article class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-gray-600 small">Batal Sebagian</div><div id="kpi-batal-sebagian" class="h3 text-warning mb-0">—</div></div></article></div>
+          <div class="col-12 col-sm-6 col-xxl"><article class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-gray-600 small">Batal Total</div><div id="kpi-batal-total" class="h3 text-danger mb-0">—</div></div></article></div>
+          <div class="col-12 col-sm-6 col-xxl"><article class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-gray-600 small">Sedang Dikirim</div><div id="kpi-sedang-dikirim" class="h3 text-info mb-0">—</div></div></article></div>
+          <div class="col-12 col-sm-6 col-xxl"><article class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-gray-600 small">Total Setoran</div><div id="kpi-setoran" class="h5 mb-0">—</div></div></article></div>
+          <div class="col-12 col-sm-6 col-xxl"><article class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-gray-600 small">Toko Unik · Kode Toko</div><div id="kpi-toko" class="h3 mb-0">—</div></div></article></div>
+        </div>
+
+        <div id="quality-warning" class="alert alert-warning" role="status" hidden></div>
+        <div id="unmatched-warning" class="alert alert-warning" role="status" hidden></div>
+        <section id="unmatched-section" class="card border-0 shadow-sm mb-4" hidden><div class="card-header bg-white border-0"><h2 class="h6 mb-0">Setoran tanpa pasangan driver</h2></div><div class="table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Tanggal</th><th>Nama input</th><th>Kode Toko</th><th>Nama Toko</th><th>Nominal</th><th>Keterangan</th></tr></thead><tbody id="unmatched-rows"></tbody></table></div></section>
+        <section class="card border-0 shadow-sm mb-4"><div class="card-header border-0 bg-white d-flex flex-wrap align-items-center justify-content-between gap-2"><div><h2 class="h5 mb-1">Ringkasan per driver</h2><p class="text-gray-600 small mb-0">Pilih driver untuk melihat DO, setoran, dan lokasi kirim.</p></div><span id="driver-count" class="badge bg-primary">0 driver</span></div><div class="table-responsive"><table class="table table-hover align-items-center mb-0"><thead><tr><th>Nama Driver</th><th>Jumlah DO</th><th>Status Pengiriman</th><th>Jumlah Setoran</th><th>Total Nominal Setoran</th></tr></thead><tbody id="driver-rows"></tbody></table></div></section>
+
+        <section class="card border-0 shadow-sm"><div class="card-header border-0 bg-white"><h2 class="h5 mb-1">Peta pengiriman</h2><p class="text-gray-600 small mb-0">Lokasi menggunakan koordinat Raw Data. Pilih driver di tabel untuk memfilter marker.</p></div><div class="card-body p-0"><div id="dashboard-map" aria-label="Peta titik pengiriman"></div></div><div id="map-note" class="card-footer bg-white text-gray-600 small" hidden></div></section>
+      </section>
+      <div class="text-gray-600 small mt-3">Diperbarui <time id="dashboard-updated">—</time></div>
     </div>
-
-    <section id="sheetPanel" class="sheet-panel" hidden>
-      <div class="sheet-toolbar">
-        <label class="search-field"><span class="sr-only">Cari data</span><input id="sheetSearch" type="search" placeholder="Cari pada data…"></label>
-        <span id="rowCount" class="row-count"></span>
-      </div>
-      <div id="sheetMessage" class="sheet-message" role="status" hidden></div>
-      <div class="data-table-wrap"><table class="data-table"><thead id="sheetHead"></thead><tbody id="sheetRows"></tbody></table></div>
-    </section>
   </main>
 
-  <dialog id="expenseDialog" class="expense-dialog" aria-labelledby="expenseTitle">
-    <div class="dialog-header"><div><p class="eyebrow">PREVIEW CETAK · A5 PORTRAIT</p><h2 id="expenseTitle">Form Biaya</h2><p id="expenseSummary" class="dialog-summary">Periksa form sebelum mencetak.</p></div><button id="closeExpense" class="close-button" type="button" aria-label="Tutup form">×</button></div>
-    <div class="expense-selectors"><label>Form ID<select id="expenseFormOne"></select></label></div>
-    <div id="expensePrintContent" class="expense-print-content"></div>
-    <div class="expense-actions"><button id="printExpense" class="button button-primary" type="button">Cetak Form</button></div>
-  </dialog>
-
-  <dialog id="editDeliveryDialog" class="expense-dialog edit-dialog" aria-labelledby="editDeliveryTitle">
-    <form id="editDeliveryForm" method="dialog">
-      <div class="dialog-header"><div><p class="eyebrow">UBAH DATA RAW DATA</p><h2 id="editDeliveryTitle">Edit Kiriman</h2><p id="editDeliveryDo" class="dialog-summary"></p></div><button id="closeEditDelivery" class="close-button" type="button" aria-label="Tutup form">×</button></div>
-      <div class="edit-fields">
-        <label>Nama Driver<select id="editDriver" required></select></label>
-        <label>Tanggal Kiriman<input id="editDeliveryDate" type="date" required></label>
-        <label>Status Aktual DO<select id="editDeliveryStatus" required><option value="Terkirim">Terkirim</option><option value="Batal Sebagian">Batal Sebagian</option><option value="Batal Total">Batal Total</option></select></label>
-        <p id="editDeliveryMessage" class="sheet-message" role="status" hidden></p>
-      </div>
-      <div class="expense-actions"><button id="saveDelivery" class="button button-primary" type="submit">Simpan Perubahan</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="detailDialog" class="detail-dialog" aria-labelledby="dialogTitle">
-    <div class="dialog-header">
-      <div><p class="eyebrow">DETAIL PENGIRIMAN</p><h2 id="dialogTitle">Daftar Kiriman</h2><p id="dialogSummary" class="dialog-summary"></p></div>
-      <button id="closeDialog" class="close-button" type="button" aria-label="Tutup detail">×</button>
-    </div>
-    <div id="map" class="map" aria-label="Peta lokasi pengiriman"></div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Nomor DO</th><th>Pelanggan</th><th>Status Aktual DO</th><th>Tanggal</th></tr></thead>
-        <tbody id="deliveryRows"></tbody>
-      </table>
-    </div>
-    <p id="mapNote" class="map-note" hidden>Koordinat lokasi tidak tersedia atau tidak valid untuk kiriman ini.</p>
-  </dialog>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/assets/js/app.js" defer></script>
-</body>
-</html>
+  <div class="modal fade" id="driver-detail-modal" tabindex="-1" aria-labelledby="driver-modal-title" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><div><h2 id="driver-modal-title" class="modal-title h5">Detail driver</h2><p id="driver-modal-summary" class="small text-gray-600 mb-0"></p></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body"><div class="row g-4"><section class="col-12 col-lg-7"><h3 class="h6">Detail DO</h3><div class="table-responsive"><table class="table table-sm table-hover"><thead><tr><th>Nomor DO</th><th>Tanggal</th><th>Status</th><th>Kode Toko</th></tr></thead><tbody id="detail-deliveries"></tbody></table></div></section><section class="col-12 col-lg-5"><h3 class="h6">Setoran</h3><div class="table-responsive"><table class="table table-sm table-hover"><thead><tr><th>Tanggal</th><th>Kode Toko</th><th>Nominal</th></tr></thead><tbody id="detail-deposits"></tbody></table></div></section><section class="col-12"><h3 class="h6">Peta pengiriman driver</h3><div id="driver-detail-map" aria-label="Peta pengiriman driver terpilih"></div><p id="driver-detail-map-note" class="text-gray-600 small mt-2 mb-0" hidden></p></section></div></div></div></div></div>
+  <script src="/assets/vendor/volt/bootstrap.bundle.min.js" defer></script><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script><script src="/assets/js/auth-client.js" defer></script><script src="/assets/js/portal-shell.js" defer></script><script src="/assets/js/dashboard.js" defer></script>
+</body></html>

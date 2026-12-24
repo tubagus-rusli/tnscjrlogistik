@@ -29,11 +29,11 @@ function cardTemplate(driver, index) {
     ['batalSebagian', 'Batal Sebagian', 'partial'], ['batalTotal', 'Batal Total', 'cancelled'],
   ];
   const statusHTML = statuses.map(([key, label, className]) => `<div class="status-item ${className}"><span class="status-name"><i class="status-dot"></i>${label}</span><strong>${Number(driver[key]) || 0}</strong></div>`).join('');
-  return `<article class="driver-card">
+  return `<article class="driver-card card border-0 shadow"><div class="card-body p-0">
     <div class="card-top"><div><h2 class="driver-name">${escapeHTML(driver.name)}</h2><p class="total-label">Total Kiriman</p></div><span class="total-value">${Number(driver.total) || 0} DO</span></div>
     <div class="status-grid">${statusHTML}</div>
-    <div class="card-footer"><div class="deposit"><span class="deposit-label">Setoran · <span class="deposit-count">${Number(driver.setoranToko) || 0} toko</span></span><strong class="deposit-value">${moneyFormat.format(Number(driver.totalSetoran) || 0)}</strong></div>
-    <button class="detail-button" type="button" data-driver="${index}">Lihat Daftar Kiriman&nbsp; →</button></div>
+    </div><div class="card-footer bg-white"><div class="deposit"><span class="deposit-label">Setoran · <span class="deposit-count">${Number(driver.setoranToko) || 0} toko</span></span><strong class="deposit-value">${moneyFormat.format(Number(driver.totalSetoran) || 0)}</strong></div>
+    <button class="detail-button btn btn-sm btn-outline-primary" type="button" data-driver="${index}">Lihat Daftar Kiriman&nbsp; →</button></div>
   </article>`;
 }
 
@@ -53,7 +53,7 @@ async function loadDashboard() {
   elements.grid.hidden = true;
   elements.notice.hidden = true;
   try {
-    const response = await fetch(API_URL, { headers: { Accept: 'application/json' } });
+    const response = await window.PortalAuth.fetch(API_URL, { headers: { Accept: 'application/json' } });
     const result = await response.json();
     if (!response.ok || result.status !== 'success' || !Array.isArray(result.data)) throw new Error(result.message || 'Respons API tidak valid.');
     state.drivers = result.data;
@@ -155,22 +155,24 @@ function currentConfig() { return tabConfig[sheetState.tab]; }
 function renderSheetRows() {
   const config = currentConfig();
   if (!config) return;
+  const columns = config.columns.filter((column) => !(sheetState.tab === 'raw' && column === 'Aksi' && window.portalUser?.role === 'viewer'));
   const query = sheetSearch.value.trim().toLocaleLowerCase('id-ID');
-  const visible = sheetState.data.filter((row) => !query || config.columns.some((column) => String(row[column] ?? '').toLocaleLowerCase('id-ID').includes(query)));
+  const visible = sheetState.data.filter((row) => !query || columns.some((column) => String(row[column] ?? '').toLocaleLowerCase('id-ID').includes(query)));
   rowCount.textContent = `${visible.length.toLocaleString('id-ID')} baris`;
-  sheetRows.innerHTML = visible.map((row) => `<tr>${config.columns.map((column) => {
+  sheetRows.innerHTML = visible.map((row) => `<tr>${columns.map((column) => {
     const value = row[column] ?? '';
     if (sheetState.tab === 'raw' && column === 'Tanggal Kiriman') return `<td>${escapeHTML(row._deliveryDate || value)}</td>`;
     if (sheetState.tab === 'raw' && column === 'Aksi') return `<td><button class="edit-row-button" type="button" data-edit-row="${escapeHTML(row._sheetRow)}">Edit</button></td>`;
     if (sheetState.tab === 'expenses' && column === 'Form_ID') return `<td><button class="form-id-button" type="button" data-form-id="${escapeHTML(value)}">${escapeHTML(value || '—')}</button></td>`;
     return `<td>${escapeHTML(value)}</td>`;
-  }).join('')}</tr>`).join('') || `<tr><td colspan="${config.columns.length}" class="table-empty">${sheetState.data.length ? 'Tidak ada data yang cocok.' : 'Tidak ada data pada sheet ini.'}</td></tr>`;
+  }).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="table-empty">${sheetState.data.length ? 'Tidak ada data yang cocok.' : 'Tidak ada data pada sheet ini.'}</td></tr>`;
   sheetRows.querySelectorAll('[data-form-id]').forEach((button) => button.addEventListener('click', () => startExpensePreview(button.dataset.formId)));
   sheetRows.querySelectorAll('[data-edit-row]').forEach((button) => button.addEventListener('click', () => openDeliveryEditor(Number(button.dataset.editRow))));
 }
 
 async function openSheet(tab) {
   const config = tabConfig[tab];
+  window.portalUser = await window.PortalAuth.getProfile();
   sheetState.tab = tab;
   pageTitle.textContent = config.title;
   pageDescription.textContent = config.description;
@@ -178,11 +180,12 @@ async function openSheet(tab) {
   sheetPanel.hidden = false;
   sheetMessage.hidden = false;
   sheetMessage.textContent = 'Memuat data…';
-  sheetHead.innerHTML = `<tr>${config.columns.map((column) => `<th>${escapeHTML(column)}</th>`).join('')}</tr>`;
+  const columns = config.columns.filter((column) => !(tab === 'raw' && column === 'Aksi' && window.portalUser.role === 'viewer'));
+  sheetHead.innerHTML = `<tr>${columns.map((column) => `<th>${escapeHTML(column)}</th>`).join('')}</tr>`;
   sheetRows.innerHTML = '';
   sheetSearch.value = '';
   try {
-    const response = await fetch(`${API_URL}?view=${encodeURIComponent(config.view)}`, { headers: { Accept: 'application/json' } });
+    const response = await window.PortalAuth.fetch(`${API_URL}?view=${encodeURIComponent(config.view)}`, { headers: { Accept: 'application/json' } });
     const result = await response.json();
     if (!response.ok || result.status !== 'success' || !Array.isArray(result.data)) throw new Error(result.message || 'Data gagal dimuat.');
     sheetState.data = result.data;
@@ -303,6 +306,7 @@ function terbilangRupiah(input) {
 }
 
 function openDeliveryEditor(rowNumber) {
+  if (window.portalUser?.role === 'viewer') return;
   const row = sheetState.data.find((item) => Number(item._sheetRow) === rowNumber);
   if (!row) return;
   document.getElementById('editDeliveryDo').textContent = `Nomor DO: ${row['Nomor DO'] || '—'}`;
@@ -313,6 +317,7 @@ function openDeliveryEditor(rowNumber) {
   document.getElementById('editDeliveryMessage').hidden = true;
   document.getElementById('editDeliveryForm').dataset.rowNumber = String(rowNumber);
   document.getElementById('editDeliveryForm').dataset.doNumber = String(row['Nomor DO'] || '');
+  document.getElementById('editDeliveryForm').dataset.recordToken = String(row._editToken || '');
   document.getElementById('editDeliveryDialog').showModal();
 }
 
@@ -331,19 +336,23 @@ document.getElementById('printExpense').addEventListener('click', () => window.p
 document.getElementById('expenseFormOne').addEventListener('change', renderExpensePreview);
 const editDeliveryDialog = document.getElementById('editDeliveryDialog');
 document.getElementById('closeEditDelivery').addEventListener('click', () => editDeliveryDialog.close());
+document.getElementById('editDeliveryForm').addEventListener('input', (event) => {
+  if (event.currentTarget.dataset.idempotencyKey) delete event.currentTarget.dataset.idempotencyKey;
+});
 document.getElementById('editDeliveryForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const saveButton = document.getElementById('saveDelivery');
   const message = document.getElementById('editDeliveryMessage');
+  form.dataset.idempotencyKey ||= crypto.randomUUID();
   saveButton.disabled = true;
   message.hidden = false;
   message.textContent = 'Menyimpan perubahan…';
   try {
-    const response = await fetch(API_URL, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const response = await window.PortalAuth.fetch(API_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Idempotency-Key': form.dataset.idempotencyKey },
       body: JSON.stringify({
-        action: 'updateRawDelivery', rowNumber: Number(form.dataset.rowNumber), doNumber: form.dataset.doNumber,
+        action: 'updateRawDelivery', rowNumber: Number(form.dataset.rowNumber), doNumber: form.dataset.doNumber, recordToken: form.dataset.recordToken,
         driverName: document.getElementById('editDriver').value,
         deliveryDate: document.getElementById('editDeliveryDate').value,
         deliveryStatus: document.getElementById('editDeliveryStatus').value,
@@ -351,6 +360,7 @@ document.getElementById('editDeliveryForm').addEventListener('submit', async (ev
     });
     const result = await response.json();
     if (!response.ok || result.status !== 'success') throw new Error(result.message || 'Perubahan gagal disimpan.');
+    delete form.dataset.idempotencyKey;
     editDeliveryDialog.close();
     await openSheet('raw');
   } catch (error) {

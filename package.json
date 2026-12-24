@@ -4,10 +4,15 @@
   "private": true,
   "description": "Delivery Orders Monitoring TNS Cianjur on Netlify",
   "engines": {
-    "node": ">=18"
+    "node": ">=20.9"
   },
   "dependencies": {
+    "@clerk/backend": "^3.41.0",
+    "@neondatabase/serverless": "^1.2.2",
     "google-auth-library": "^9.6.3",
     "google-spreadsheet": "^4.1.1"
+  },
+  "scripts": {
+    "test": "node --test"
   }
 }

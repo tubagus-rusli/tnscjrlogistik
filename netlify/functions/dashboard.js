@@ -1,5 +1,9 @@
 const { GoogleSpreadsheet } = require('google-spreadsheet');
 const { JWT } = require('google-auth-library');
+const { authorize } = require('./_shared/auth');
+const { updateRawDelivery } = require('./_shared/raw-delivery');
+const { createNeonActivityService } = require('./_shared/activity');
+const { issueRawRecordToken } = require('./_shared/raw-record-token');
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
 
@@ -75,6 +79,11 @@ function categorizeStatus(status) {
 }
 
 exports.handler = async (event) => {
+  const permission = event.httpMethod === 'GET' ? 'daily:read' : event.httpMethod === 'POST' ? 'raw:update' : null;
+  if (!permission) return json(405, { status: 'error', message: 'Metode request tidak didukung.' });
+  const access = await authorize(event, permission);
+  if (!access.ok) return json(access.statusCode, { status: 'error', message: access.message });
+
   const requestedDate = String(event.queryStringParameters?.date || '').trim();
   const requestedDateTime = requestedDate ? new Date(`${requestedDate}T00:00:00Z`) : null;
   if (requestedDate && (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) || Number.isNaN(requestedDateTime.getTime()) || requestedDateTime.toISOString().slice(0, 10) !== requestedDate)) {
@@ -113,32 +122,15 @@ exports.handler = async (event) => {
     if (event.httpMethod === 'POST') {
       let payload;
       try { payload = JSON.parse(event.body || '{}'); } catch { return json(400, { status: 'error', message: 'Isi request tidak valid.' }); }
-      if (payload.action !== 'updateRawDelivery') return json(400, { status: 'error', message: 'Aksi tidak dikenal.' });
-      const rowNumber = Number(payload.rowNumber);
-      const doNumber = String(payload.doNumber ?? '').trim();
-      const driverName = String(payload.driverName ?? '').trim();
-      const deliveryDate = String(payload.deliveryDate ?? '').trim();
-      const deliveryStatus = String(payload.deliveryStatus ?? '').trim();
-      const allowedStatuses = new Set(['Terkirim', 'Batal Sebagian', 'Batal Total']);
-      const dateValue = /^\d{4}-\d{2}-\d{2}$/.test(deliveryDate) ? new Date(`${deliveryDate}T00:00:00Z`) : null;
-      if (!Number.isInteger(rowNumber) || rowNumber < 2 || !doNumber || !driverName || !dateValue || Number.isNaN(dateValue.getTime()) || dateValue.toISOString().slice(0, 10) !== deliveryDate || !allowedStatuses.has(deliveryStatus)) {
-        return json(400, { status: 'error', message: 'Driver, tanggal, atau status tidak valid.' });
-      }
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return json(400, { status: 'error', message: 'Isi request tidak valid.' });
       const rawSheet = spreadsheet.sheetsByTitle['Raw Data'];
       if (!rawSheet) throw new Error('Sheet "Raw Data" tidak ditemukan.');
       const rows = await rawSheet.getRows();
-      const row = rows.find((item) => Number(item.rowNumber ?? item._rowNumber) === rowNumber);
-      if (!row || String(rowValue(row, 'Nomor DO')).trim() !== doNumber) return json(409, { status: 'error', message: 'Baris data berubah atau sudah tidak ditemukan. Muat ulang data lalu coba kembali.' });
-      const validDrivers = new Set(rows.map((item) => String(rowValue(item, 'Nama Driver')).trim()).filter(Boolean).map((name) => normalized(name)));
-      if (!validDrivers.has(normalized(driverName))) return json(400, { status: 'error', message: 'Driver harus dipilih dari daftar driver di Raw Data.' });
-      row['Nama Driver'] = driverName;
-      row['Tanggal Kiriman'] = deliveryDate;
-      row['Status Aktual DO'] = deliveryStatus;
-      await row.save();
-      return json(200, { status: 'success', message: 'Data kiriman berhasil diperbarui.' });
+      const idempotencyKey = Object.entries(event.headers || {}).find(([key]) => key.toLowerCase() === 'idempotency-key')?.[1];
+      const outcome = await updateRawDelivery({ access, payload, idempotencyKey, rows, activity: createNeonActivityService() });
+      return json(outcome.statusCode, outcome.body);
     }
 
-    if (event.httpMethod !== 'GET') return json(405, { status: 'error', message: 'Metode request tidak didukung.' });
     const view = String(event.queryStringParameters?.view || '').trim();
     const sheetViews = {
       raw: 'Raw Data',
@@ -158,6 +150,7 @@ exports.handler = async (event) => {
         _sheetRow: row.rowNumber ?? row._rowNumber,
         _deliveryDate: parseSheetDate(rowValue(row, 'Tanggal Kiriman')),
         _formDate: parseSheetDate(rowValue(row, 'Tanggal Form')),
+        ...(view === 'raw' && access.user.role !== 'viewer' ? { _editToken: issueRawRecordToken(access, Number(row.rowNumber ?? row._rowNumber), rowValue(row, 'Nomor DO')) } : {}),
       }));
       const drivers = view === 'raw'
         ? [...new Set(rows.map((row) => String(rowValue(row, 'Nama Driver')).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'))

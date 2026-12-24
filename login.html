@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f2937">
+  <title>Masuk · TNS Logistics Portal</title>
+  <link rel="stylesheet" href="/assets/vendor/volt/volt.css">
+  <link rel="stylesheet" href="/assets/css/portal-shell.css">
+</head>
+<body class="bg-gray-100">
+  <main class="container min-vh-100 d-flex align-items-center justify-content-center py-5">
+    <div class="row w-100 justify-content-center">
+      <div class="col-12 col-md-9 col-lg-6 col-xl-5">
+        <div class="text-center mb-4"><img class="login-brand" src="/assets/images/TNS.png" alt="TNS Logistics"></div>
+        <section class="card border-0 shadow p-4 p-md-5">
+          <div class="text-center mb-4"><h1 class="h3 fw-bold mb-2">Masuk ke portal</h1><p class="text-gray-600 mb-0">Gunakan akun TNS yang telah diundang.</p></div>
+          <div id="loginStatus" class="alert alert-info" role="status" hidden></div>
+          <div id="clerkSignIn" aria-live="polite"></div>
+          <p class="small text-gray-500 text-center mt-4 mb-0">Akses hanya tersedia untuk akun yang didaftarkan oleh administrator.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script src="/assets/vendor/volt/bootstrap.bundle.min.js" defer></script>
+  <script src="/assets/js/auth-client.js" defer></script>
+  <script src="/assets/js/login.js" defer></script>
+</body>
+</html>
